@@ -18,7 +18,7 @@
 import { test } from '@playwright/test';
 import { expectRows } from '../../support/data';
 import { requireEnv, runDateToday } from '../../support/env';
-import { maxRunAgeDays, readQuery } from '../../support/smoke';
+import { FRESHNESS_RUN_QUERY, maxRunAgeDays, readQuery } from '../../support/smoke';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -70,17 +70,13 @@ function checkedDay(): string {
 
 test(
   '53-SMOKE-c: the newest completed ingestion run is within the window',
-  { tag: ['@tier-smoke', '@journey-read-feed', '@surface-data', '@story-53', '@bug-198'] },
+  { tag: ['@tier-smoke', '@journey-read-feed', '@surface-data', '@story-53', '@bug-198', '@bug-221'] },
   async ({ request }) => {
     // Given: a visitor, no session, and the window
     const window = maxRunAgeDays();
 
     // When: the newest completed run is read, its last-updated columns only, in the client's order
-    const result = await readQuery(
-      request,
-      'ingestion_runs?select=run_date,ended_at&status=eq.completed&order=ended_at.desc.nullslast,run_date.desc&limit=1',
-      null,
-    );
+    const result = await readQuery(request, FRESHNESS_RUN_QUERY, null);
     const rows = expectRows(result, 'a visitor reads the last-updated columns of ingestion_runs');
 
     // Then: its run date is at most the window's days before the checked day
