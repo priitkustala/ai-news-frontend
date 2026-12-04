@@ -1,9 +1,9 @@
 // The feed screen of priitkustala/ai-news#45 (S-08): the headline feed read through the data
 // interface with the owner's session (the feed, categories and ingestion_runs relations;
 // owner-only policies of S-05), drawn after the approved artboards 01, 03 and 07
-// (design/ai-news-app/v1). The page carries one last-updated element, from the last completed
-// run (B-21): its run date under the app bar, or, when that run completed more than a day ago
-// (B-17), the Stale state above the items with the completion time as its headline. Below it
+// (design/ai-news-app/v1). The page carries one last-updated element, from the last finished run,
+// completed or partial (B-21, priitkustala/ai-news#221): its run date under the app bar, or, when that
+// run ended more than a day ago (B-17), the Stale state above the items with its end time as its headline. Below it
 // the category filter (priitkustala/ai-news-frontend#2, ./categories.ts, counts from the
 // categories view): each tap reads the feed view again for that category, All for every row.
 // While a read is open feed-list holds the loading state (artboard 02); a read with no row shows
@@ -55,7 +55,7 @@ export interface FeedRow {
 
 const isReddit = (row: FeedRow) => row.source_type === 'reddit';
 
-// The last completed run: the ingestion_runs row with status completed and the latest ended_at
+// The last finished run: the ingestion_runs row with status completed or partial and the latest ended_at
 // (a row without ended_at never outranks one with it; run_date breaks a tie).
 export interface CompletedRun {
   run_date: string;
@@ -202,8 +202,8 @@ export function feedItem(row: FeedRow, categoryName: string, open: OpenArticle, 
   return item;
 }
 
-// The last-updated element: under the app bar while the last completed run is less than a day
-// old (artboard 01), inside the Stale state otherwise (artboard 07).
+// The last-updated element: under the app bar while the last finished run, completed or partial, is
+// less than a day old (artboard 01), inside the Stale state otherwise (artboard 07).
 function lastUpdated(run: CompletedRun | null, now: number): HTMLElement {
   const completed = run?.ended_at ? Date.parse(run.ended_at) : NaN;
   if (run && run.ended_at && now - completed > DAY_MS) {

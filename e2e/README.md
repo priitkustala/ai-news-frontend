@@ -76,7 +76,7 @@ it fails when a smoke row fails, and that marks the deploy failed.
 - What runs: `npx playwright test --grep @tier-smoke --trace off`. The rows: the client page loads
   at iPhone size with its manifest (40f), the manifest has display standalone (AC-23a), the service
   worker registers (AC-23b), without a session nothing personal is read and a bookmark write is
-  refused (53-SMOKE-b), the newest completed ingestion run is within the window (53-SMOKE-c), the
+  refused (53-SMOKE-b), the newest completed or partial ingestion run is within the window (53-SMOKE-c), the
   smoke user signs in and the feed shows an item (53-SMOKE-d), and a bookmark write with the smoke
   session is refused (53-SMOKE-e).
 - The smoke user is a signed-in user who is not the owner: it reads the news, reads no bookmark or
@@ -84,7 +84,9 @@ it fails when a smoke row fails, and that marks the deploy failed.
   `second-user`.
 - The freshness row 53-SMOKE-c reads the last-updated columns of `ingestion_runs` as a visitor, with
   the publishable key and no session: ai-news-backend#47 grants those columns to visitors only. On
-  the hosted project it works only while guest reading is open there.
+  the hosted project it works only while guest reading is open there. It reads the newest run that
+  ended completed or partial (priitkustala/ai-news#221): a partial run, some sources failed and the
+  rest stored, counts as a refresh, as in the app's last-updated line.
 - Nothing is written: the rows only read, a refused bookmark insert is their only write attempt, and
   no row seeds, runs a job command or uses the development sign-in.
 - The workflow's inputs: `app_url` (required, the hosted client's address) and `max_run_age_days`
@@ -95,7 +97,8 @@ it fails when a smoke row fails, and that marks the deploy failed.
   and a trace would record the typed password and the session token.
 - No manual step: the workflow runs after the deploy without a person.
 - The daily freshness run (priitkustala/ai-news-frontend#84): `.github/workflows/freshness.yml` runs
-  53-SMOKE-c alone every day at 20:47 UTC with the window `0`: a day with no completed ingestion run fails it.
+  53-SMOKE-c alone every day at 20:47 UTC with the window `0`: a day with no completed or partial
+  ingestion run (no run, or only a failed one) fails it.
   Each run checks the UTC day it was scheduled for, the date of its start moment minus 20:47
   (priitkustala/ai-news#198), so a late start, even after UTC midnight, still checks that day; a hand-started
   run checks the day a scheduled run started at that moment would check.

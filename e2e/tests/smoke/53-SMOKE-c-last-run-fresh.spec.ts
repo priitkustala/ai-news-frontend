@@ -6,6 +6,9 @@
 // completed run), then the newest completed run's run_date is at most E2E_SMOKE_MAX_RUN_AGE_DAYS days (default 1)
 // before the checked day; otherwise the failure starts with freshness: and names the run date found and the
 // window. Read only: no seed, no development sign-in, no job command.
+// A partial run counts (priitkustala/ai-news#221, tag @bug-221): a run that ended partial (some sources failed,
+// the rest stored) is a finished run here, as completed, in FRESHNESS_RUN_QUERY and in the client's line; a day with
+// no run, or only a failed one, still fails. The title's and the failure's word completed stand for both.
 // The checked day (priitkustala/ai-news#198, tag @bug-198): with E2E_FRESHNESS_SLOT_UTC set (only the daily
 // freshness workflow sets it, to its schedule time 20:47), the UTC date of the start moment minus that slot
 // time, which is the UTC day the run was scheduled for, however late GitHub starts it; a hand-started run checks
