@@ -27,7 +27,8 @@ async function load(client: SupabaseClient): Promise<FeedCopy> {
     client
       .from('ingestion_runs')
       .select('run_date,ended_at')
-      .eq('status', 'completed')
+      // A partial run (some sources failed, the rest stored) counts as a refresh (priitkustala/ai-news#221).
+      .in('status', ['completed', 'partial'])
       .order('ended_at', { ascending: false, nullsFirst: false })
       .order('run_date', { ascending: false })
       .limit(1)

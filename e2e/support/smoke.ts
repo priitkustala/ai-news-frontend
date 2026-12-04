@@ -22,6 +22,10 @@ function publishableKey(): string {
   return requireEnv('E2E_PUBLISHABLE_KEY', 'the publishable key of the data interface');
 }
 
+// The freshness row's read of the newest finished run; 53-SMOKE-c and 221-AC-1 read it (priitkustala/ai-news#221).
+export const FRESHNESS_RUN_QUERY =
+  'ingestion_runs?select=run_date,ended_at&status=in.(completed,partial)&order=ended_at.desc.nullslast,run_date.desc&limit=1';
+
 // The window of the freshness check in days (default 1): the newest completed run may be at most
 // this many days before today in E2E_RUN_TIME_ZONE. -1 is accepted: a window no run can meet, the
 // deliberately failing run that proves the freshness row fails.

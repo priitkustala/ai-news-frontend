@@ -6,6 +6,9 @@
 // completed run), then the newest completed run's run_date is at most E2E_SMOKE_MAX_RUN_AGE_DAYS days (default 1)
 // before the checked day; otherwise the failure starts with freshness: and names the run date found and the
 // window. Read only: no seed, no development sign-in, no job command.
+// A partial run counts (priitkustala/ai-news#221, tag @bug-221): a run that ended partial (some sources failed,
+// the rest stored) is a finished run here, as completed, in FRESHNESS_RUN_QUERY and in the client's line; a day with
+// no run, or only a failed one, still fails. The title's and the failure's word completed stand for both.
 // The checked day (priitkustala/ai-news#198, tag @bug-198): with E2E_FRESHNESS_SLOT_UTC set (only the daily
 // freshness workflow sets it, to its schedule time 20:47), the UTC date of the start moment minus that slot
 // time, which is the UTC day the run was scheduled for, however late GitHub starts it; a hand-started run checks
@@ -18,7 +21,7 @@
 import { test } from '@playwright/test';
 import { expectRows } from '../../support/data';
 import { requireEnv, runDateToday } from '../../support/env';
-import { maxRunAgeDays, readQuery } from '../../support/smoke';
+import { FRESHNESS_RUN_QUERY, maxRunAgeDays, readQuery } from '../../support/smoke';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -70,17 +73,13 @@ function checkedDay(): string {
 
 test(
   '53-SMOKE-c: the newest completed ingestion run is within the window',
-  { tag: ['@tier-smoke', '@journey-read-feed', '@surface-data', '@story-53', '@bug-198'] },
+  { tag: ['@tier-smoke', '@journey-read-feed', '@surface-data', '@story-53', '@bug-198', '@bug-221'] },
   async ({ request }) => {
     // Given: a visitor, no session, and the window
     const window = maxRunAgeDays();
 
     // When: the newest completed run is read, its last-updated columns only, in the client's order
-    const result = await readQuery(
-      request,
-      'ingestion_runs?select=run_date,ended_at&status=eq.completed&order=ended_at.desc.nullslast,run_date.desc&limit=1',
-      null,
-    );
+    const result = await readQuery(request, FRESHNESS_RUN_QUERY, null);
     const rows = expectRows(result, 'a visitor reads the last-updated columns of ingestion_runs');
 
     // Then: its run date is at most the window's days before the checked day
