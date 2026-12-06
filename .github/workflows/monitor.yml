@@ -77,6 +77,7 @@ jobs:
           MONITOR_SITE_URL: ${{ inputs.site_url || format('https://{0}.web.app', vars.FIREBASE_SITE_ID) }}
           MONITOR_READ_TOKEN: ${{ secrets.MONITOR_READ_TOKEN }}
           MONITOR_WINDOW_HOURS: '13'
+          MONITOR_GITHUB_TOKEN: ${{ github.token }}
         run: |
           MONITOR_DATA_URL="${MONITOR_DATA_URL%/}"
           export MONITOR_DATA_URL="${MONITOR_DATA_URL%/rest/v1}"
