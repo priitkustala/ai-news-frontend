@@ -13,10 +13,14 @@ const TOKEN = 'stub-read-token';
 const GUEST_KEY = 'stub-guest-key';
 const TIMEOUT_MS = 1500;
 const ORDER = ['ingestion', 'data-interface', 'feed-read', 'client-site', 'not-paused'];
+// A made-up GitHub token for the runs-list read (priitkustala/ai-news#217).
+const GITHUB_TOKEN = 'stub-github-token';
 
 // Runs the probe script against a stub in the given mode, with the given key as MONITOR_READ_TOKEN;
 // its output lines, exit code and the keyed feed reads the stub saw.
-async function runProbes(mode, token = TOKEN) {
+// A githubToken, when given, is MONITOR_GITHUB_TOKEN; without it the env has no such variable, as
+// before priitkustala/ai-news#217. The runs-list reads the stub saw come back beside the feed reads.
+async function runProbes(mode, token = TOKEN, githubToken) {
   const stub = await startStub({ mode, token });
   try {
     const env = {
@@ -30,6 +34,7 @@ async function runProbes(mode, token = TOKEN) {
       MONITOR_SITE_URL: stub.url,
       MONITOR_TIMEOUT_MS: String(TIMEOUT_MS),
     };
+    if (githubToken !== undefined) env.MONITOR_GITHUB_TOKEN = githubToken;
     return await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [SCRIPT], { env, stdio: ['ignore', 'pipe', 'pipe'] });
       let stdout = '';
@@ -38,7 +43,7 @@ async function runProbes(mode, token = TOKEN) {
       child.stderr.on('data', (chunk) => (stderr += chunk));
       child.on('error', reject);
       child.on('close', (code) =>
-        resolve({ code, stdout, stderr, lines: stdout.split('\n').filter(Boolean), feedReads: stub.feedReads }),
+        resolve({ code, stdout, stderr, lines: stdout.split('\n').filter(Boolean), feedReads: stub.feedReads, runsReads: stub.runsReads }),
       );
     });
   } finally {
@@ -118,4 +123,38 @@ test('feed-read sends the guest key as apikey only: the stub sees the stub key i
   assert.ok(result.lines.includes('feed-read PASS 2 rows'), result.stdout);
   assert.ok(!result.stdout.includes(GUEST_KEY) && !result.stderr.includes(GUEST_KEY), 'the key is in the output');
   assert.equal(result.code, 0, result.stdout);
+});
+
+test('217-AC-2 rate-limited: a refused runs-list read names the request-limit figures', async () => {
+  assertOneFailure(
+    await runProbes('ingestion-rate-limited'),
+    'ingestion',
+    /^runs list answered 403 \(limit remaining 0 of 60, resets 00:58:12Z\)$/,
+  );
+});
+
+test('217-AC-2 refused: a refused runs-list read without request-limit headers says so', async () => {
+  assertOneFailure(await runProbes('ingestion-refused'), 'ingestion', /^runs list answered 403 \(no request-limit headers\)$/);
+});
+
+test('217-AC-3 token set: the one runs-list read carries the GitHub token as a Bearer Authorization header', async () => {
+  const result = await runProbes('good', TOKEN, GITHUB_TOKEN);
+  assert.equal(result.runsReads.length, 1, `the stub saw ${result.runsReads.length} runs-list reads`);
+  assert.equal(result.runsReads[0].authorization, `Bearer ${GITHUB_TOKEN}`);
+  assert.equal(result.code, 0, result.stdout);
+});
+
+test('217-AC-3 token unset: the one runs-list read carries no Authorization header', async () => {
+  const result = await runProbes('good');
+  assert.equal(result.runsReads.length, 1, `the stub saw ${result.runsReads.length} runs-list reads`);
+  assert.equal(result.runsReads[0].authorization, undefined);
+});
+
+test('217-AC-3 never printed: the GitHub token appears in no output of any probe run', async () => {
+  for (const mode of MODES) {
+    const result = await runProbes(mode, TOKEN, GITHUB_TOKEN);
+    assert.equal(result.lines.length, 5, `${mode}: ${result.stdout}`);
+    assert.ok(!result.stdout.includes(GITHUB_TOKEN), `${mode}: the GitHub token is in stdout`);
+    assert.ok(!result.stderr.includes(GITHUB_TOKEN), `${mode}: the GitHub token is in stderr`);
+  }
 });
