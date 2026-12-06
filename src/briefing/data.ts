@@ -88,18 +88,23 @@ export interface BriefingResult {
   edition: Edition | null;
 }
 
-// One read of the tab. A fresh edition is kept on the device. A failed read logs its cause and asks whether
-// the app's own origin answers (S-19): no answer is offline, an answer is error, either with the kept copy.
-export async function briefingRead(client: SupabaseClient): Promise<BriefingResult> {
-  try {
-    const edition = await readEdition(client);
-    if (edition) saveEdition(edition);
-    setMode('online');
-    return { state: 'online', edition };
-  } catch (error) {
-    console.error('edition read failed', error instanceof Error ? error.message : String(error));
-    const state = (await reachable()) ? 'error' : 'offline';
-    setMode(state);
-    return { state, edition: editionCopy() };
-  }
+// A fresh edition is kept on the device and drawn online.
+function fresh(edition: Edition | null): BriefingResult {
+  if (edition) saveEdition(edition);
+  setMode('online');
+  return { state: 'online', edition };
+}
+
+// A failed read logs its cause and asks whether the app's own origin answers (S-19): no answer is offline, an
+// answer is error, either with the kept copy.
+async function kept(error: unknown): Promise<BriefingResult> {
+  console.error('edition read failed', error instanceof Error ? error.message : String(error));
+  const state = (await reachable()) ? 'error' : 'offline';
+  setMode(state);
+  return { state, edition: editionCopy() };
+}
+
+// One read of the tab: the fresh edition, or the kept one after a failure.
+export function briefingRead(client: SupabaseClient): Promise<BriefingResult> {
+  return readEdition(client).then(fresh, kept);
 }

@@ -65,12 +65,13 @@ test(
         }
         return 'rgb(255, 255, 255)';
       };
+      // The element's own text: its direct text nodes (a Text node's data is always a string).
+      const ownText = (node: Element) => Array.from(node.childNodes).filter((child): child is Text => child instanceof Text).map((child) => child.data).join('').trim();
       return Array.from(root.querySelectorAll('*'))
-        .filter((node) => node.getClientRects().length > 0)
-        .filter((node) => Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== ''))
+        .filter((node) => node.getClientRects().length > 0 && ownText(node) !== '')
         .map((node) => {
           const style = getComputedStyle(node);
-          return { text: (node.textContent ?? '').trim().slice(0, 40), font: style.fontFamily, colour: style.color, background: painted(node) };
+          return { text: ownText(node).slice(0, 40), font: style.fontFamily, colour: style.color, background: painted(node) };
         });
     });
 
