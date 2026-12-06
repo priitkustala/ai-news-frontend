@@ -11,6 +11,9 @@ import { dataUrl } from '../../support/data';
 // WebKit's requests bypass page.route (S-09 finding B2, as 4-AC-18-a).
 test.use({ serviceWorkers: 'block' });
 
+// The error sentence of the approved copy: the error banner of v1 artboard 05 (05-feed-error.html).
+const ERROR_SENTENCE = "Can't reach the news service. Showing saved items.";
+
 // The 6 stories of the run in edition order.
 async function expectStories(panel: Locator, run: string, step: string): Promise<void> {
   const stories = panel.getByTestId('briefing-story');
@@ -55,6 +58,10 @@ test(
     await expect.poll(() => refused, { message: 'first unmet step (214): the read reached the refusing route' }).toBeGreaterThan(0);
     const retry = panel.getByTestId('retry');
     await expect(retry, 'first unmet step (214): Retry').toBeVisible();
+    // The error sentence of the approved copy (v1 artboard 05, the error banner) and the visible label of Retry
+    // (evaluation finding F-214-02 of round 1)
+    await expect(error, 'first unmet step (214): the error sentence in the error state').toContainText(ERROR_SENTENCE);
+    await expect(retry, 'first unmet step (214): the Retry label').toHaveText('Retry');
     await expectStories(panel, run, 'first unmet step (214): the kept stories');
     const errorBox = await error.boundingBox();
     const firstBox = await panel.getByTestId('briefing-story').first().boundingBox();
