@@ -7,13 +7,18 @@
 // visitors until accounts can be created). Old Then: the Feed and Bookmarks tabs show. New Then: no tab bar
 // (no nav-feed, no nav-bookmarks), no bookmark control and no sign-in form, the app bar titled Radarnik; and the
 // same holds in the article view the visitor opens from the feed.
+// Changed by priitkustala/ai-news#214 (Owner question 1 of the settlement, option 1: a visitor's bar has Feed and
+// Briefing, Bookmarks stays hidden). Old Then: no tab bar (no nav-feed, no nav-bookmarks). New Then: the Feed and
+// Briefing tabs show (nav-feed and nav-briefing visible) and no Bookmarks tab (no nav-bookmarks), no bookmark control
+// and no sign-in form, the app bar titled Radarnik; and the same holds in the article view.
+// The owner's answer to Owner question 1 (option 1) is Decisions row 1248.
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
 
 test(
-  's-21b-AC-1: a visitor with no session reads the feed, with no sign-in form, and sees no tab bar',
+  's-21b-AC-1: a visitor with no session reads the feed, with no sign-in form, and sees the Feed and Briefing tabs',
   { tag: ['@journey-read-feed', '@surface-app', '@story-44', '@story-69'] },
   async ({ page }) => {
     // Given: a seeded item (<run> in its title); the browser holds no stored session
@@ -30,7 +35,8 @@ test(
     expect(await list.getByTestId('feed-item').count(), 'feed-item rows in feed-list').toBeGreaterThan(0);
     await expect(page.getByTestId('sign-in-form')).toHaveCount(0);
     await expect(page.getByTestId('nav-bookmarks'), 'first unmet step (69): no Bookmarks tab for a visitor').toHaveCount(0);
-    await expect(page.getByTestId('nav-feed')).toHaveCount(0);
+    await expect(page.getByTestId('nav-feed'), 'first unmet step (214): the visitor tab bar with Feed').toBeVisible();
+    await expect(page.getByTestId('nav-briefing'), 'first unmet step (214): the visitor tab bar with Briefing').toBeVisible();
     await expect(page.getByTestId('feed-item-bookmark')).toHaveCount(0);
     await expect(page.getByTestId('sign-in-form')).toHaveCount(0);
     await expect(page.locator('header h1')).toHaveText('Radarnik');
@@ -41,7 +47,8 @@ test(
     // Then: the article view shows, with no tab bar, no bookmark control and no sign-in form
     await expect(page.getByTestId('article-view'), 'the article view opens for a visitor').toBeVisible();
     await expect(page.getByTestId('nav-bookmarks')).toHaveCount(0);
-    await expect(page.getByTestId('nav-feed')).toHaveCount(0);
+    await expect(page.getByTestId('nav-feed'), 'the visitor tab bar with Feed over the article view').toBeVisible();
+    await expect(page.getByTestId('nav-briefing'), 'the visitor tab bar with Briefing over the article view').toBeVisible();
     await expect(page.getByTestId('feed-item-bookmark')).toHaveCount(0);
     await expect(page.getByTestId('sign-in-form')).toHaveCount(0);
   },

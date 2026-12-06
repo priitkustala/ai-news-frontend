@@ -7,19 +7,22 @@
 // with priitkustala/ai-news#51 (src/bookmarks, the Feed and Bookmarks tabs of src/nav.ts and the
 // status message of src/status.ts); in the Home Screen web app the feed carries the daily
 // notification's subscribe card (priitkustala/ai-news#50, src/push); the rest arrive with their
-// own stories. Without a session a visitor reads the feed and the article view, with no owner
-// control (priitkustala/ai-news-frontend#44, S-21b), and with no tab bar: bookmarks are hidden from
-// visitors until accounts can be created, and the sign-in card opens only at the address /#sign-in,
-// which no screen links to (priitkustala/ai-news-frontend#69, HB-1).
+// own stories. The Briefing tab shows the newest Radarnik edition (priitkustala/ai-news#214, src/briefing).
+// Without a session a visitor reads the feed, the article view and the Briefing tab, with no owner
+// control (priitkustala/ai-news-frontend#44, S-21b), and with a tab bar of Feed and Briefing only
+// (priitkustala/ai-news#214, option 1): bookmarks are hidden from visitors until accounts can be created,
+// and the sign-in card opens only at the address /#sign-in, which no screen links to
+// (priitkustala/ai-news-frontend#69, HB-1).
 import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
 import { articleScreen } from './article/index.js';
 import { refreshBookmarks } from './bookmarks/control.js';
 import { bookmarksPanel } from './bookmarks/index.js';
+import { briefingPanel } from './briefing/index.js';
 import { config } from './config/index.js';
 import { el } from './dom.js';
 import { feedScreen, type FeedRow } from './feed/index.js';
 import { installHint } from './install/index.js';
-import { markTab, tabBar, type Tab } from './nav.js';
+import { markTab, showBookmarks, tabBar, type Tab } from './nav.js';
 import { clearOffline } from './offline/index.js';
 import { pushControl } from './push/index.js';
 import { statusRegion } from './status.js';
@@ -33,10 +36,10 @@ const client: SupabaseClient = window.supabase.createClient(config.supabaseUrl, 
 
 const root = document.getElementById('app') as HTMLElement;
 // The tab bar and the status message stand outside #app, so that they survive every render and
-// stay over the article view (artboard 11). The bar stands in the document only on a signed-in
-// screen, directly before the status message; a visitor's screen has none, and before the first
-// render it is not in the document (priitkustala/ai-news-frontend#69). The page's bottom padding
-// keeps the last item and sign-out above the bar.
+// stay over the article view (artboard 11). The bar stands in the document from the first render,
+// directly before the status message; a visitor's bar has no Bookmarks tab (priitkustala/ai-news#214,
+// option 1), and before the first render it is not in the document (priitkustala/ai-news-frontend#69).
+// The page's bottom padding keeps the last item and sign-out above the bar.
 const bar = tabBar(selectTab);
 const status = statusRegion();
 document.body.append(status);
@@ -136,34 +139,64 @@ function openArticle(row: FeedRow, categoryName: string): void {
 history.scrollRestoration = 'manual';
 window.addEventListener('popstate', () => closeArticle?.());
 
-// The two panels of the signed-in screen: the feed and, behind the Bookmarks tab, the owner's
-// Bookmarks panel (reload draws the panel's content at every opening, leave clears it on the way
-// back to the feed); null on a visitor's screen, which has no tabs (priitkustala/ai-news-frontend#69);
-// then the tab shown and the feed's place while Bookmarks is shown.
-let panels: { feed: HTMLElement; bookmarks: HTMLElement; reload: () => void; leave: () => void } | null = null;
+// The panels of the screen shown: the feed, the Briefing panel (read reads the edition at every
+// opening, priitkustala/ai-news#214) and, on a signed-in screen only, the owner's Bookmarks panel
+// (reload draws the panel's content at every opening, leave clears it on the way back to the feed);
+// null before the first render; then the tab shown and the feed's place while another tab is shown.
+interface Panels {
+  feed: HTMLElement;
+  briefing: { panel: HTMLElement; read: () => void };
+  bookmarks: { panel: HTMLElement; reload: () => void; leave: () => void } | null;
+}
+let panels: Panels | null = null;
 let shownTab: Tab = 'feed';
 let feedScroll = 0;
 
+// The app bar's title, and its line shown or hidden.
+function titleAppBar(title: string, lineShown: boolean): void {
+  const heading = root.querySelector('header h1');
+  const line = root.querySelector<HTMLElement>('header p');
+  if (heading) heading.textContent = title;
+  if (line) line.hidden = !lineShown;
+}
+
+// Keeps the feed's place when the feed is left. It is read before any panel is hidden: a hidden feed
+// takes its height with it, and the page's place is then clamped to the short page (F-214-01).
+function keepFeedPlace(): void {
+  if (shownTab === 'feed') feedScroll = window.scrollY;
+}
+
+function enterFeed(shown: Panels): void {
+  shown.feed.hidden = false;
+  shown.bookmarks?.leave();
+  titleAppBar('Radarnik', true);
+  if (shownTab !== 'feed') window.scrollTo(0, feedScroll);
+}
+
+function enterBriefing(shown: Panels): void {
+  shown.briefing.panel.hidden = false;
+  titleAppBar('Radarnik', false);
+  window.scrollTo(0, 0);
+  shown.briefing.read();
+}
+
+function enterBookmarks(shown: Panels): void {
+  if (!shown.bookmarks) return;
+  shown.bookmarks.panel.hidden = false;
+  titleAppBar('Bookmarks', false);
+  window.scrollTo(0, 0);
+  shown.bookmarks.reload();
+}
+
+// What each tab does when it is entered: it shows its own panel, titles the app bar and reads.
+const ENTER: Record<Tab, (shown: Panels) => void> = { feed: enterFeed, briefing: enterBriefing, bookmarks: enterBookmarks };
+
+// Keeps the feed's place while the feed still has its height, hides every panel, then enters tab.
 function showTab(tab: Tab): void {
   if (!panels) return;
-  const title = root.querySelector('header h1');
-  const line = root.querySelector<HTMLElement>('header p');
-  if (tab === 'bookmarks') {
-    if (shownTab === 'feed') feedScroll = window.scrollY;
-    panels.feed.hidden = true;
-    panels.bookmarks.hidden = false;
-    if (title) title.textContent = 'Bookmarks';
-    if (line) line.hidden = true;
-    window.scrollTo(0, 0);
-    panels.reload();
-  } else {
-    panels.feed.hidden = false;
-    panels.bookmarks.hidden = true;
-    panels.leave();
-    if (title) title.textContent = 'Radarnik';
-    if (line) line.hidden = false;
-    if (shownTab === 'bookmarks') window.scrollTo(0, feedScroll);
-  }
+  keepFeedPlace();
+  for (const panel of [panels.feed, panels.briefing.panel, panels.bookmarks?.panel]) if (panel) panel.hidden = true;
+  ENTER[tab](panels);
   shownTab = tab;
 }
 
@@ -178,30 +211,33 @@ function selectTab(tab: Tab): void {
 }
 
 // The signed-in screen is the feed (the development sign-in waits for data-testid signed-in),
-// with the Bookmarks panel, hidden, behind the Bookmarks tab.
+// with the Briefing and Bookmarks panels, hidden, behind their tabs.
 function signedInScreen(): HTMLElement {
   const signOut = el('button', { type: 'button', class: 'btn', 'data-variant': 'outline', 'data-size': 'sm', 'data-testid': 'sign-out' }, 'Sign out');
   signOut.addEventListener('click', () => {
     void client.auth.signOut();
   });
   const feed = feedScreen(client, openArticle, pushControl(client));
+  const briefing = briefingPanel(client);
+  briefing.panel.hidden = true;
   const bookmarks = bookmarksPanel(client, openArticle);
   bookmarks.panel.hidden = true;
-  panels = { feed, bookmarks: bookmarks.panel, reload: () => void bookmarks.reload(), leave: () => undefined };
+  panels = { feed, briefing, bookmarks: { panel: bookmarks.panel, reload: () => void bookmarks.reload(), leave: () => undefined } };
   return el(
     'main',
     { class: 'flex flex-1 flex-col', 'data-testid': 'signed-in' },
     feed,
+    briefing.panel,
     bookmarks.panel,
     el('footer', { class: 'flex justify-center px-4 py-6' }, signOut),
   );
 }
 
-// A visitor's screen: the feed with no bookmark control, no push card and no tab bar, and the
-// sign-in card drawn in the feed's place exactly while the address is /#sign-in, so the feed screen
-// holds no sign-in form (priitkustala/ai-news-frontend#69). No bookmark or push read is made without
-// a session.
-let guest: { feed: HTMLElement; signIn: HTMLElement } | null = null;
+// A visitor's screen: the feed with no bookmark control and no push card, and the Briefing panel
+// behind its tab (priitkustala/ai-news#214, option 1), and the sign-in card drawn in their place
+// exactly while the address is /#sign-in, so the feed screen holds no sign-in form
+// (priitkustala/ai-news-frontend#69). No bookmark or push read is made without a session.
+let guest: { content: HTMLElement; signIn: HTMLElement } | null = null;
 
 // Shows the card or the feed as the address says; nothing changes when the card already stands as
 // the address asks (the back from the article view changes the address too).
@@ -212,15 +248,19 @@ function showSignIn(): void {
   if (wanted) guest.signIn.replaceChildren(signInCard());
   else guest.signIn.replaceChildren();
   guest.signIn.hidden = !wanted;
-  guest.feed.hidden = wanted;
+  guest.content.hidden = wanted;
 }
 
 function guestScreen(): HTMLElement {
   const feed = feedScreen(client, openArticle, null, true);
+  const briefing = briefingPanel(client);
+  briefing.panel.hidden = true;
+  panels = { feed, briefing, bookmarks: null };
+  const content = el('div', { class: 'flex flex-1 flex-col' }, feed, briefing.panel);
   const signIn = el('div', { class: 'flex flex-1 flex-col', hidden: '' });
-  guest = { feed, signIn };
+  guest = { content, signIn };
   showSignIn();
-  return el('main', { class: 'flex flex-1 flex-col' }, feed, signIn);
+  return el('main', { class: 'flex flex-1 flex-col' }, content, signIn);
 }
 
 // The address /#sign-in, entered on an open visitor's screen, opens the card; leaving it closes it.
@@ -239,7 +279,7 @@ function top(): HTMLElement[] {
 let renderedUser: string | null | undefined;
 
 // Every render starts on the Feed tab. A session leaves the address /#sign-in, and only a signed-in
-// screen has the tab bar (priitkustala/ai-news-frontend#69).
+// screen's bar has the Bookmarks tab (priitkustala/ai-news-frontend#69, priitkustala/ai-news#214).
 function render(session: Session | null): void {
   if (session && location.hash === '#sign-in') history.replaceState(null, '', location.pathname + location.search);
   closeArticle = null;
@@ -247,9 +287,9 @@ function render(session: Session | null): void {
   panels = null;
   guest = null;
   shownTab = 'feed';
+  showBookmarks(bar, session !== null);
   markTab(bar, 'feed');
-  if (session) status.before(bar);
-  else bar.remove();
+  status.before(bar);
   if (!session) clearOffline();
   // The bookmarks read goes out before the feed's, so the controls are drawn from it.
   if (session) void refreshBookmarks(client);

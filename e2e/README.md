@@ -155,6 +155,7 @@ The owner opens the traces and decides. An agent's run is evidence, not the deci
 | offline | `@journey-offline` | The owner reads cached items and bookmarks with no network. Rows here: AC-16a, AC-16b, AC-16c. |
 | open-article | `@journey-open-article` | The owner opens one item in the article view and reaches the original. Rows here: AC-12, AC-10d, AC-10e, AC-10f, AC-10g. |
 | push | `@journey-push` | The owner subscribes to the daily push notification or refuses it (conditional on OD-08). Rows here: AC-14a, AC-14b. |
+| read-briefing | `@journey-read-briefing` | A reader opens the Briefing tab and reads the newest published Radarnik edition and its states (not out yet, error, offline). Rows here: 214-AC-1-a, 214-AC-1-b, 214-AC-2, 214-AC-3, 214-AC-4-a, 214-AC-4-b, 214-AC-5, 214-AC-6, 214-AC-7. |
 | read-feed | `@journey-read-feed` | The owner opens and reads the headline feed and its states (last-updated, Stale, Error). Rows here: AC-03a, AC-03b, AC-09, AC-09b, AC-09c, AC-10a, AC-10b, AC-10c, AC-17, AC-18a, AC-18b, AC-21b, AC-26a, AC-26b, AC-26d, AC-26e, AC-26f, AC-27b, AC-28a, AC-28b, 77-AC-1. |
 
 ## Named manual checks (owner, on the real iPhone, release gate)
