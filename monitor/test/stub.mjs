@@ -2,6 +2,7 @@
 // list of runs of a workflow, the data interface paths and the web app manifest, on 127.0.0.1 at a
 // free port. A mode makes exactly one probe fail; every other path answers as production should. It
 // only answers reads and is never pointed at, or forwards to, any other address.
+// The refused runs-list modes and the record of runs-list reads are of priitkustala/ai-news#217.
 import { createServer } from 'node:http';
 
 export const MODES = [
@@ -13,13 +14,26 @@ export const MODES = [
   'feed-token-refused',
   'no-manifest',
   'not-paused-no-answer',
+  'ingestion-rate-limited',
+  'ingestion-refused',
 ];
 
 const HOUR_MS = 3_600_000;
 
+// GitHub's request-limit headers of a used-up limit; the reset is epoch seconds, 00:58:12Z.
+const RATE_LIMIT_HEADERS = { 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764118692' };
+
 function send(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(body));
+}
+
+// A refused runs-list read: 403 with the request-limit headers (ingestion-rate-limited) or with none
+// of them (ingestion-refused).
+function refuseRunsList(response, mode) {
+  const limitHeaders = mode === 'ingestion-rate-limited' ? RATE_LIMIT_HEADERS : {};
+  response.writeHead(403, { 'Content-Type': 'application/json', ...limitHeaders });
+  response.end(JSON.stringify({ message: 'API rate limit exceeded' }));
 }
 
 const ROWS = [
@@ -32,11 +46,15 @@ const ROWS = [
 export async function startStub({ mode = 'good', token }) {
   if (!MODES.includes(mode)) throw new Error(`unknown stub mode ${mode}`);
   const feedReads = [];
+  const runsReads = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     if (request.method !== 'GET') return send(response, 405, { message: 'reads only' });
 
     if (/^\/repos\/[^/]+\/[^/]+\/actions\/workflows\/[^/]+\/runs$/.test(url.pathname)) {
+      // Each runs-list read: the Authorization header it sent, undefined when it sent none.
+      runsReads.push({ authorization: request.headers.authorization });
+      if (mode === 'ingestion-rate-limited' || mode === 'ingestion-refused') return refuseRunsList(response, mode);
       const ageHours = mode === 'ingestion-old' ? 48 : 1;
       const conclusion = mode === 'ingestion-failed' ? 'failure' : 'success';
       return send(response, 200, {
@@ -84,6 +102,7 @@ export async function startStub({ mode = 'good', token }) {
   return {
     url: `http://127.0.0.1:${port}`,
     feedReads,
+    runsReads,
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

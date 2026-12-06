@@ -3,7 +3,8 @@
 // 1 when any fails, 2 when a required input is missing or not valid. The probes only read: every
 // request is a GET, and nothing is written anywhere. Every address and the read-only token are
 // inputs (MONITOR_* environment variables); no line names an address, the token, a header value
-// or a body, because the logs of this public repository are readable by anyone.
+// or a body, because the logs of this public repository are readable by anyone. The one exception
+// is GitHub's request-limit figures of a refused runs-list read (priitkustala/ai-news#217).
 // MON-2 schedules this script against production; the tests run it against a local stub.
 import { pathToFileURL } from 'node:url';
 
@@ -25,6 +26,8 @@ const INPUTS = [
   { name: 'MONITOR_READ_TOKEN', key: 'readToken' },
   { name: 'MONITOR_SITE_URL', key: 'siteUrl' },
   { name: 'MONITOR_TIMEOUT_MS', key: 'timeoutMs', fallback: '5000', number: true },
+  // No token is the unauthenticated request of a local run (priitkustala/ai-news#217).
+  { name: 'MONITOR_GITHUB_TOKEN', key: 'githubToken', fallback: '' },
 ];
 
 // The inputs from the environment, or the list of lines naming each missing or invalid one.
@@ -46,15 +49,15 @@ export function readInputs(env) {
   return { inputs, problems };
 }
 
-// One read, its body read whole; the status and body text, or null when nothing answered within the
-// timeout or the request failed. One timer per request, cleared when the request ends, so that no
-// open handle outlives the probe and the process ends by itself.
+// One read, its body read whole; the status, headers and body text, or null when nothing answered
+// within the timeout or the request failed. One timer per request, cleared when the request ends, so
+// that no open handle outlives the probe and the process ends by itself.
 async function read(url, headers, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { method: 'GET', headers, redirect: 'follow', signal: controller.signal });
-    return { status: response.status, text: await response.text() };
+    return { status: response.status, headers: response.headers, text: await response.text() };
   } catch {
     return null;
   } finally {
@@ -74,16 +77,34 @@ function noAnswer(timeoutMs) {
   return { pass: false, reading: `no answer within ${timeoutMs} ms` };
 }
 
+// The headers of a read of the GitHub interface: the token as a Bearer Authorization header when one
+// is given, none when it is empty (priitkustala/ai-news#217).
+function githubHeaders(githubToken) {
+  const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ai-news-monitor' };
+  if (githubToken !== '') headers.Authorization = `Bearer ${githubToken}`;
+  return headers;
+}
+
+// The reading of a runs-list reply other than 200 (priitkustala/ai-news#217): its status and GitHub's
+// request-limit figures, the reset (epoch seconds) as the UTC time of day; a reply without all three
+// headers says so, with no default for a missing one.
+function refusedReading(response) {
+  const remaining = response.headers.get('x-ratelimit-remaining');
+  const limit = response.headers.get('x-ratelimit-limit');
+  const reset = response.headers.get('x-ratelimit-reset');
+  if (remaining === null || limit === null || reset === null) {
+    return `runs list answered ${response.status} (no request-limit headers)`;
+  }
+  const resets = new Date(Number(reset) * 1000).toISOString().slice(11, 19);
+  return `runs list answered ${response.status} (limit remaining ${remaining} of ${limit}, resets ${resets}Z)`;
+}
+
 // ingestion: the newest completed run of the ingestion workflow succeeded inside the window.
 async function ingestion(inputs) {
   const url = `${inputs.githubApi}/repos/${inputs.backendRepo}/actions/workflows/${encodeURIComponent(inputs.ingestWorkflow)}/runs?status=completed&per_page=1`;
-  const response = await read(
-    url,
-    { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ai-news-monitor' },
-    inputs.timeoutMs,
-  );
+  const response = await read(url, githubHeaders(inputs.githubToken), inputs.timeoutMs);
   if (!response) return noAnswer(inputs.timeoutMs);
-  if (response.status !== 200) return { pass: false, reading: `runs list answered ${response.status}` };
+  if (response.status !== 200) return { pass: false, reading: refusedReading(response) };
   const body = jsonOf(response);
   const run = Array.isArray(body?.workflow_runs) ? body.workflow_runs[0] : undefined;
   if (!run) return { pass: false, reading: 'no completed run' };
