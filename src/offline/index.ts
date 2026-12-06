@@ -12,6 +12,7 @@
 // error (online, the data interface failed). The browser's onLine flag never decides it (it reads false
 // while online in the scenarios' WebKit, src/status.ts): after a failed read, reachable() asks
 // the app's own origin. Every text is set as a text node, never as markup (B-03).
+import type { Edition } from '../briefing/data.js';
 import type { Category } from '../feed/categories.js';
 import type { CompletedRun, FeedRow } from '../feed/index.js';
 import { el, icon } from '../dom.js';
@@ -33,6 +34,8 @@ export interface BookmarkCopyRow {
 
 const FEED_KEY = 'ai-news-offline-feed';
 const BOOKMARKS_KEY = 'ai-news-offline-bookmarks';
+// The last Radarnik edition the Briefing tab read (priitkustala/ai-news#214); kept at sign-out, as the feed copy.
+const EDITION_KEY = 'ai-news-offline-edition';
 const IMAGE_CACHE = 'ai-news-images';
 
 export const OFFLINE_FEED = "You're offline. Saved headlines and bookmarks are readable.";
@@ -76,6 +79,16 @@ export function feedCopy(): FeedCopy | null {
   const copy = read(FEED_KEY) as Partial<FeedCopy> | null;
   if (!copy || !Array.isArray(copy.rows) || !Array.isArray(copy.categories)) return null;
   return { rows: copy.rows, categories: copy.categories, run: copy.run ?? null };
+}
+
+export function saveEdition(edition: Edition): void {
+  write(EDITION_KEY, edition);
+}
+
+export function editionCopy(): Edition | null {
+  const copy = read(EDITION_KEY) as Partial<Edition> | null;
+  if (!copy || typeof copy.id !== 'string' || typeof copy.date !== 'string' || !Array.isArray(copy.ticker) || !Array.isArray(copy.stories)) return null;
+  return { id: copy.id, date: copy.date, ticker: copy.ticker, stories: copy.stories };
 }
 
 export function saveBookmarks(rows: BookmarkCopyRow[]): void {
