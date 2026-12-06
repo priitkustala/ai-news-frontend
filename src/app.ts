@@ -160,7 +160,8 @@ function titleAppBar(title: string, lineShown: boolean): void {
   if (line) line.hidden = !lineShown;
 }
 
-// Keeps the feed's place when the feed is left.
+// Keeps the feed's place when the feed is left. It is read before any panel is hidden: a hidden feed
+// takes its height with it, and the page's place is then clamped to the short page (F-214-01).
 function keepFeedPlace(): void {
   if (shownTab === 'feed') feedScroll = window.scrollY;
 }
@@ -173,7 +174,6 @@ function enterFeed(shown: Panels): void {
 }
 
 function enterBriefing(shown: Panels): void {
-  keepFeedPlace();
   shown.briefing.panel.hidden = false;
   titleAppBar('Radarnik', false);
   window.scrollTo(0, 0);
@@ -182,7 +182,6 @@ function enterBriefing(shown: Panels): void {
 
 function enterBookmarks(shown: Panels): void {
   if (!shown.bookmarks) return;
-  keepFeedPlace();
   shown.bookmarks.panel.hidden = false;
   titleAppBar('Bookmarks', false);
   window.scrollTo(0, 0);
@@ -192,9 +191,10 @@ function enterBookmarks(shown: Panels): void {
 // What each tab does when it is entered: it shows its own panel, titles the app bar and reads.
 const ENTER: Record<Tab, (shown: Panels) => void> = { feed: enterFeed, briefing: enterBriefing, bookmarks: enterBookmarks };
 
-// Hides every panel, then enters tab.
+// Keeps the feed's place while the feed still has its height, hides every panel, then enters tab.
 function showTab(tab: Tab): void {
   if (!panels) return;
+  keepFeedPlace();
   for (const panel of [panels.feed, panels.briefing.panel, panels.bookmarks?.panel]) if (panel) panel.hidden = true;
   ENTER[tab](panels);
   shownTab = tab;

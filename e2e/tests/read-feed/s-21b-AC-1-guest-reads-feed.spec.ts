@@ -11,6 +11,7 @@
 // Briefing, Bookmarks stays hidden). Old Then: no tab bar (no nav-feed, no nav-bookmarks). New Then: the Feed and
 // Briefing tabs show (nav-feed and nav-briefing visible) and no Bookmarks tab (no nav-bookmarks), no bookmark control
 // and no sign-in form, the app bar titled Radarnik; and the same holds in the article view.
+// The owner's answer to Owner question 1 (option 1) is Decisions row 1248.
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
