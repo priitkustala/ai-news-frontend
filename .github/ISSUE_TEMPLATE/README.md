@@ -11,6 +11,18 @@ The reporter answers two questions, each on a scale of 3, 2, 1:
 
 Score = relevance x importance (1 to 9). Rank: **Now** for 6 or 9, **Next** for 3 or 4, **Later** for 1 or 2.
 
+## Production impact
+
+The Bug form first asks whether the live app (the one readers use) is affected right now. There are three answers:
+
+- **No**: the live app works for readers, or the reporter is not sure. The team triages the bug by the normal rule above.
+- **Degraded**: readers of the live app are affected now, but it still works. The team triages it first and gives it `severity-serious`, unless the team gives a reason for another level.
+- **Outage**: readers cannot use the live app or its news now. Once the team confirms the outage, it becomes a `severity-critical` bug straight on board 1 under priitkustala/ai-news#27, as a confirmed outage found by the monitoring does (Decisions row 592).
+
+The reporter's answer is input; the team sets the severity label. There is no new label for the answer. A script finds the open reports marked as an outage by the answer's text:
+
+`gh issue list --repo <repository> --state open --search "\"Outage: readers cannot use the live app\" in:body"`
+
 ## Who decides
 
 The team decides. The reporter's answers are input; the team may change them and gives a reason. The reporter never sets the final rank or the severity label. There is no priority field in the forms.
