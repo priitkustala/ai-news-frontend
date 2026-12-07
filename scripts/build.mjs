@@ -6,8 +6,10 @@
 // the client reads config.js only through src/config, which refuses a non-publishable key (#43).
 // With AI_NEWS_BUILD_TARGET=hosted (the release workflow, priitkustala/ai-news#56) SUPABASE_URL must be
 // an https address of any host and the build line prints no address; absent or local keeps the local checks.
-// It also fills the Content-Security-Policy img-src of index.html with the image hosts of
-// src/config/images.ts, as tsc compiled it (priitkustala/ai-news#46, S-09 plan step 4), and
+// It also fills the Content-Security-Policy img-src of index.html: the image hosts of src/config/images.ts,
+// as tsc compiled it (priitkustala/ai-news#46, S-09 plan step 4), are written only for the local test
+// stack (SUPABASE_URL host ai-news-api); every other build writes img-src 'self' only
+// (priitkustala/ai-news-frontend#68). It
 // writes into dist/sw.js the list of the files its install stores for offline reading and the
 // cache name made from their content (priitkustala/ai-news-frontend#4, S-19).
 import crypto from 'node:crypto';
@@ -53,18 +55,21 @@ fs.writeFileSync(
   path.join(dist, 'config.js'),
   `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey })};\n`,
 );
-// img-src 'self' plus the image hosts; each must be an http or https origin, nothing else.
+// img-src 'self' plus the image hosts, written only for the local test stack (#68); each must be an
+// http or https origin, nothing else.
 const { imageHosts } = await import(pathToFileURL(path.join(dist, 'config', 'images.js')).href);
+const writtenHosts = new URL(supabaseUrl).hostname === 'ai-news-api' ? imageHosts : [];
 for (const host of imageHosts) {
   const url = URL.canParse(host) ? new URL(host) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== host) {
     fail(`image host ${host} in src/config/images.ts is not an http or https origin.`);
   }
 }
+const imgSrc = ["'self'", ...writtenHosts].join(' ');
 const indexFile = path.join(dist, 'index.html');
 const index = fs.readFileSync(indexFile, 'utf8');
-if (!index.includes('{{IMAGE_HOSTS}}')) fail('public/index.html has no {{IMAGE_HOSTS}} in its Content-Security-Policy.');
-fs.writeFileSync(indexFile, index.replace('{{IMAGE_HOSTS}}', imageHosts.join(' ')));
+if (!index.includes("'self' {{IMAGE_HOSTS}}")) fail("public/index.html has no 'self' {{IMAGE_HOSTS}} in its Content-Security-Policy.");
+fs.writeFileSync(indexFile, index.replace("'self' {{IMAGE_HOSTS}}", imgSrc));
 
 // The service worker's shell: every file of dist/ but sw.js itself, "/" for index.html, in a
 // cache named ai-news-shell- and the first 12 characters of the SHA-256 of their bytes.
@@ -85,4 +90,4 @@ const shellCache = `ai-news-shell-${digest.digest('hex').slice(0, 12)}`;
 const shellPaths = shellFiles.map((file) => (file === 'index.html' ? '/' : `/${file}`));
 fs.writeFileSync(swFile, sw.replace("'{{SHELL_CACHE}}'", JSON.stringify(shellCache)).replace('{{SHELL_FILES}}', JSON.stringify(shellPaths)));
 
-console.log(`build: wrote ${path.relative(root, dist)}/ (interface ${target === 'hosted' ? 'hosted' : supabaseUrl}; img-src 'self' ${imageHosts.join(' ')}; ${shellPaths.length} shell files)`);
+console.log(`build: wrote ${path.relative(root, dist)}/ (interface ${target === 'hosted' ? 'hosted' : supabaseUrl}; img-src ${imgSrc}; ${shellPaths.length} shell files)`);
