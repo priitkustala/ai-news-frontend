@@ -6,6 +6,17 @@ body:
     attributes:
       value: |
         Thank you for the report. Answer every question; the team uses your answers to decide what to fix first. The team makes the final decision.
+  - type: dropdown
+    id: production-impact
+    attributes:
+      label: Production impact
+      description: Is the live app (the one readers use) affected right now?
+      options:
+        - "No: the live app works for readers, or I am not sure"
+        - "Degraded: readers of the live app are affected now, but it still works"
+        - "Outage: readers cannot use the live app or its news now"
+    validations:
+      required: true
   - type: textarea
     id: precondition
     attributes:
