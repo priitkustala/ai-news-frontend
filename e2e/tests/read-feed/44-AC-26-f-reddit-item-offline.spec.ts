@@ -27,6 +27,8 @@ test(
     // When: offline emulation is switched on and the page is reopened; the reopening is the 4
     // offline support this row requires, asserted so that its absence fails on an assertion and
     // never in a rejected navigation (round 20 R20-2)
+    // the service worker controls the page before the network goes (owner decision 2026-11-07)
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     await context.setOffline(true);
     await reopen(page, 'prerequisite (4, offline support): the app reopens offline from its cache');
 
