@@ -26,11 +26,33 @@ test(
     // When: the smoke user signs in
     await page.getByTestId('sign-in-email').fill(email);
     await page.getByTestId('sign-in-password').fill(password);
+    // priitkustala/ai-news#227: the sign-in request's answer and its time tell a slow sign-in from a refused one.
+    let answer = 'none';
+    let answeredAt: number | undefined;
+    page.on('response', (response) => {
+      const request = response.request();
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/auth/v1/token')) {
+        answer = String(response.status());
+        answeredAt = Date.now();
+      }
+    });
+    page.on('requestfailed', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/auth/v1/token')) {
+        answer = 'request failed';
+        answeredAt = Date.now();
+      }
+    });
+    const tappedAt = Date.now();
     await page.getByTestId('sign-in-submit').click();
 
     // Then: at least one feed item shows on the Feed tab
-    await expect(page.getByTestId('signed-in')).toBeVisible();
-    await page.getByTestId('nav-feed').tap();
-    await expect(page.getByTestId('feed-list').getByTestId('feed-item').first()).toBeVisible();
+    try {
+      await expect(page.getByTestId('signed-in')).toBeVisible();
+      await page.getByTestId('nav-feed').tap();
+      await expect(page.getByTestId('feed-list').getByTestId('feed-item').first()).toBeVisible();
+    } finally {
+      const errorShown = await page.getByTestId('sign-in-error').isVisible();
+      console.log(`53-SMOKE-d: sign-in answer ${answer} after ${(answeredAt ?? Date.now()) - tappedAt} ms; sign-in error shown ${errorShown ? 'yes' : 'no'}`);
+    }
   },
 );
