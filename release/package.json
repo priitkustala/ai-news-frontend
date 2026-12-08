@@ -2,6 +2,6 @@
   "name": "ai-news-release",
   "private": true,
   "devDependencies": {
-    "firebase-tools": "15.33.0"
+    "firebase-tools": "15.35.0"
   }
 }
