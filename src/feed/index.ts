@@ -85,12 +85,18 @@ export function webAddress(address: string): URL | null {
   }
 }
 
-// The Anthropic news mirror's items show their publication date only (artboard
-// 10-feed-item-anthropic-mirror.html, "17 Oct 2026"); every other source shows date and time.
+// A source of kind page gives a day and no time, so its items show the publication day only (artboard
+// 10-feed-item-anthropic-mirror.html, "17 Oct 2026"). The mirror id stays as a second condition for the
+// RSS-shaped mirror fixture of AC-09 and AC-28a (priitkustala/ai-news-frontend#62); every other source
+// shows date and time.
 const ANTHROPIC_MIRROR = 'anthropic-news-mirror';
 
+function showsDayOnly(row: FeedRow): boolean {
+  return row.source_type === 'page' || row.source_id === ANTHROPIC_MIRROR;
+}
+
 function metaLine(row: FeedRow, categoryName: string): HTMLElement {
-  const shown = row.source_id === ANTHROPIC_MIRROR ? shownDay(row.published_at) : shownTime(row.published_at);
+  const shown = showsDayOnly(row) ? shownDay(row.published_at) : shownTime(row.published_at);
   const source = isReddit(row)
     ? el('span', { class: 'font-bold text-[#1A1C21]', 'data-testid': 'feed-item-community' }, `r/${row.community ?? ''}`)
     : el('span', { 'data-testid': 'feed-item-source' }, row.source_name);
