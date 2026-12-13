@@ -21,6 +21,8 @@ MARKER = "<!-- triage:v1 -->"
 TRUSTED_AUTHORS = ("github-actions", "github-actions[bot]")
 BUG = ["Precondition", "Steps", "Actual", "Expected", "Evidence", "Relevance", "Importance"]
 FEATURE = ["Problem", "Who has it", "What they want", "How they would know it works", "Relevance", "Importance"]
+SOURCE = ["Source name", "Address of the feed or page", "Kind", "Is every post about AI?", "Categories",
+          "Two example posts from the last month", "Why readers want it", "Relevance", "Importance"]
 SCALED = ("Relevance", "Importance")
 RANKS = {9: "Now", 6: "Now", 4: "Next", 3: "Next", 2: "Later", 1: "Later"}
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -39,24 +41,61 @@ def gh(args, stdin=None):
     return done.stdout
 
 
+def form_labels(lines):
+    """The form's fields: Bug when a Bug heading is a line, else Source request when a Source heading is, else
+    Feature request. The title is not read."""
+    if any("### " + label in lines for label in BUG[:5]):
+        return BUG
+    if "### Source name" in lines or "### Address of the feed or page" in lines:
+        return SOURCE
+    return FEATURE
+
+
+def heading_starts(lines, labels):
+    """The line numbers of the form's headings, then the end of the body."""
+    headings = {"### " + label for label in labels}
+    return [i for i, line in enumerate(lines) if line in headings] + [len(lines)]
+
+
+def answer_of(lines, starts, label):
+    """The answer lines under the label's heading as they stand, leading spaces kept; empty when the heading is
+    absent or doubled."""
+    at = [i for i in starts[:-1] if lines[i] == "### " + label]
+    if len(at) != 1:
+        return ""
+    end = starts[starts.index(at[0]) + 1]
+    return "\n".join(lines[at[0] + 1:end])
+
+
+def scale_value(answer):
+    """The 1, 2 or 3 a scale answer starts with, or None."""
+    if answer[0] in "123" and not answer[1:2].isdigit():
+        return int(answer[0])
+    return None
+
+
+def ticked(answer):
+    """Whether a line of the answer is a ticked box."""
+    return any(line.startswith(("- [X]", "- [x]")) for line in answer.split("\n"))
+
+
 def check_form(body):
     """Return the missing or empty fields in the form's order, and the two scale values."""
     lines = [line.rstrip(" \r") for line in body.split("\n")]
-    labels = BUG if any("### " + label in lines for label in BUG[:5]) else FEATURE
-    headings = {"### " + label for label in labels}
-    starts = [i for i, line in enumerate(lines) if line in headings] + [len(lines)]
+    labels = form_labels(lines)
+    starts = heading_starts(lines, labels)
     missing, values = [], {}
     for label in labels:
-        at = [i for i in starts[:-1] if lines[i] == "### " + label]
-        answer = ""
-        if len(at) == 1:
-            end = starts[starts.index(at[0]) + 1]
-            answer = "\n".join(lines[at[0] + 1:end]).strip()
+        raw = answer_of(lines, starts, label)
+        answer = raw.strip()
         ok = answer not in ("", "_No response_")
+        if ok and label == "Categories":
+            ok = ticked(raw)
         if ok and label in SCALED:
-            ok = answer[0] in "123" and not answer[1:2].isdigit()
+            value = scale_value(answer)
+            ok = value is not None
             if ok:
-                values[label] = int(answer[0])
+                values[label] = value
         if not ok:
             missing.append(label)
     return missing, values
