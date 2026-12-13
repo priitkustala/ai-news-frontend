@@ -58,12 +58,13 @@ def heading_starts(lines, labels):
 
 
 def answer_of(lines, starts, label):
-    """The answer under the label's heading; empty when the heading is absent or doubled."""
+    """The answer lines under the label's heading as they stand, leading spaces kept; empty when the heading is
+    absent or doubled."""
     at = [i for i in starts[:-1] if lines[i] == "### " + label]
     if len(at) != 1:
         return ""
     end = starts[starts.index(at[0]) + 1]
-    return "\n".join(lines[at[0] + 1:end]).strip()
+    return "\n".join(lines[at[0] + 1:end])
 
 
 def scale_value(answer):
@@ -85,10 +86,11 @@ def check_form(body):
     starts = heading_starts(lines, labels)
     missing, values = [], {}
     for label in labels:
-        answer = answer_of(lines, starts, label)
+        raw = answer_of(lines, starts, label)
+        answer = raw.strip()
         ok = answer not in ("", "_No response_")
         if ok and label == "Categories":
-            ok = ticked(answer)
+            ok = ticked(raw)
         if ok and label in SCALED:
             value = scale_value(answer)
             ok = value is not None
