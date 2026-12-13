@@ -1,6 +1,6 @@
 # Contributor forms
 
-Two forms hand in work to the team: **Bug** and **Feature request**. Blank issues are switched off, so every issue arrives with the answers the team needs to rank it. The same four files live in both app repositories (ai-news and ai-news-frontend), byte for byte.
+Three forms hand in work to the team: **Bug**, **Feature request** and **Source request**. Blank issues are switched off, so every issue arrives with the answers the team needs to rank it. The same five files live in both app repositories (ai-news and ai-news-frontend), byte for byte.
 
 ## The method
 
@@ -38,3 +38,11 @@ The team records the result in its triage comment, in this form:
 `Priority note: relevance R, importance I, score N, rank Now|Next|Later`
 
 For example: `Priority note: relevance 3, importance 3, score 9, rank Now`.
+
+## From request to row
+
+1. The team triages a source request like any other request, and checks that the address works and that the two example posts are dated within the last month.
+2. An accepted request goes on as the paragraph A requested source below says.
+3. The row that round settles is added to `config/sources.json` of ai-news-backend by the mapping of the form: Source name gives `name` (and the `id`, in lower case with hyphens), Address of the feed or page gives `feed_url`, Kind gives `source_type` (`feed`, `page` or `reddit`; Other or not sure means a new kind, its own item, not a row), Is every post about AI? gives `ai_only` (true for Yes, false otherwise) and Categories give `default_categories`. The owner's merge and the Approve of the deploy database workflow bring it to production.
+
+**A requested source**: an accepted source request is the input of a Discover and Specify round, which determines how the source plugs into the setup the committed sources already use; the source is then shown exactly as the committed sources are, with no separate default and no per-request rights step in the form.
