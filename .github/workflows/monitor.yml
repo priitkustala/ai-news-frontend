@@ -40,6 +40,7 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: monitor-board
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,6 +67,7 @@ jobs:
           elif ! gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name monitor-state --dir monitor-previous; then
             echo "no state artifact in run $previous; counts start at 0"
           fi
+          if [ -n "$previous" ]; then echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${previous}" > monitor-previous/run-url.txt; fi
 
       # The five probes; their lines go to the results file and the exit code to the last step, so this step does
       # not fail. The data address may be given with or without its /rest/v1 part (the smoke secret holds it with
@@ -94,6 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p monitor-context
+          echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > monitor-context/run-url.txt
           line=$(grep '^ingestion ' monitor-out/results.txt || true)
           if [[ "$line" =~ ^ingestion\ (PASS|FAIL)\ run\ ([0-9]+)\ ([a-z_]+)\  ]] && [ "${BASH_REMATCH[3]}" != success ]; then
             if ! gh run view "${BASH_REMATCH[2]}" --repo priitkustala/ai-news-backend --log-failed | tail -n 40 > monitor-context/ingestion-log.txt; then
@@ -133,6 +136,29 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --label agent-discovered --title "$(cat monitor-out/report-title.txt)" --body-file monitor-out/report-body.md
           else
             echo "no report to open"
+          fi
+
+      # The outage bug (priitkustala/ai-news-frontend#59): when the alert step wrote the bug files, file the bug as
+      # an issue of this repository, link it as a sub-issue of priitkustala/ai-news#27 and put it in Backlog of
+      # board 1. Only this step reads the board-write secret, and the environment of the job allows main only.
+      # Each id it reads goes only into the next board call and is printed nowhere.
+      - name: File the outage bug
+        env:
+          GH_TOKEN: ${{ secrets.MONITOR_BOARD_TOKEN }}
+        run: |
+          if [ -f monitor-out/bug-title.txt ]; then
+            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --label type-bug --label severity-critical --label agent-discovered --label effort-M --title "$(cat monitor-out/bug-title.txt)" --body-file monitor-out/bug-body.md)
+            echo "bug filed: $url"
+            issue_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/${url##*/}" --jq .id)
+            gh api --method POST repos/priitkustala/ai-news/issues/27/sub_issues -F "sub_issue_id=$issue_id" --silent
+            project_id=$(gh project view 1 --owner priitkustala --format json --jq .id)
+            ids=$(gh project field-list 1 --owner priitkustala --format json --jq '.fields[] | select(.name == "Status") | "\(.id) \(.options[] | select(.name == "Backlog") | .id)"')
+            read -r field_id option_id <<< "$ids"
+            if [ -z "$option_id" ]; then echo "board 1 has no Status field with the option Backlog"; exit 1; fi
+            item_id=$(gh project item-add 1 --owner priitkustala --url "$url" --format json --jq .id)
+            gh project item-edit --id "$item_id" --project-id "$project_id" --field-id "$field_id" --single-select-option-id "$option_id"
+          else
+            echo "no bug to file"
           fi
 
       - name: Fail the check when a probe failed
