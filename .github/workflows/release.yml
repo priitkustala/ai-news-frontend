@@ -127,6 +127,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_SITE_ID: ${{ vars.FIREBASE_SITE_ID }}
         run: |
+          set -o pipefail
           firebase=release/node_modules/.bin/firebase
           channels="$RUNNER_TEMP/channels.json"
           if ! "$firebase" hosting:channel:list --site "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --json > "$channels"; then
@@ -145,9 +146,11 @@ jobs:
             exit 0
           fi
           if [ "$previous_exists" = yes ]; then
-            "$firebase" hosting:channel:delete previous-live --site "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --force --non-interactive
+            # the app does not use the sign-in service of the provider; remove this filter if it ever does
+            "$firebase" hosting:channel:delete previous-live --site "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --force --non-interactive 2>&1 | sed '/channel domain/{/Firebase Auth/d;}'
           fi
-          "$firebase" hosting:channel:create previous-live --expires 30d --site "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --non-interactive
+          # the app does not use the sign-in service of the provider; remove this filter if it ever does
+          "$firebase" hosting:channel:create previous-live --expires 30d --site "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --non-interactive 2>&1 | sed '/channel domain/{/Firebase Auth/d;}'
           "$firebase" hosting:clone "$FIREBASE_SITE_ID:live" "$FIREBASE_SITE_ID:previous-live" --project "$FIREBASE_PROJECT_ID" --non-interactive
       - name: Promote the approved build to live
         env:
