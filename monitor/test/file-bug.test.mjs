@@ -1,0 +1,203 @@
+// Tests of the step File the outage bug of the hourly check (priitkustala/ai-news-frontend#59). The
+// run block of that step is taken from the text of .github/workflows/monitor.yml (never retyped) and
+// runs as bash -e in a fresh folder under monitor/test, with a stub gh first on the PATH that logs
+// each call as one line and answers in the shapes gh prints. The text of the workflow is also read
+// for the one secret of the filing step, which this file never names. Nothing here reaches the
+// network; each folder is removed when its test ends.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+const WORKFLOW = fileURLToPath(new URL('../../.github/workflows/monitor.yml', import.meta.url));
+const STEP = 'File the outage bug';
+const ISSUE_URL = 'https://github.com/priitkustala/ai-news-frontend/issues/999';
+const TITLE = 'Production outage: client-site FAIL since 09:23Z (mon-client-site-outage)';
+const LABELS = ['type-bug', 'severity-critical', 'agent-discovered', 'effort-M'];
+const PROBE_SECRETS = ['SMOKE_DATA_URL', 'MONITOR_READ_TOKEN'];
+const REFUSAL = 'stub gh: HTTP 403: issue create refused';
+
+// The board fields as gh project field-list --format json prints them: a text field and the Status
+// field with two options.
+const FIELDS = {
+  fields: [
+    { id: 'field-title-stub', name: 'Title', type: 'ProjectV2Field' },
+    {
+      id: 'field-status-stub',
+      name: 'Status',
+      type: 'ProjectV2SingleSelectField',
+      options: [
+        { id: 'option-backlog-stub', name: 'Backlog' },
+        { id: 'option-done-stub', name: 'Done' },
+      ],
+    },
+  ],
+  totalCount: 2,
+};
+
+function workflowLines() {
+  const lines = readFileSync(WORKFLOW, 'utf8').split('\n');
+  assert.ok(lines.length > 1, 'monitor.yml is empty');
+  return lines;
+}
+
+function indentOf(line) {
+  return line.length - line.trimStart().length;
+}
+
+// The lines of one step: from its - name: line up to the next line at the indent of that line or less.
+function stepRange(lines, name) {
+  const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+  assert.ok(start >= 0, `no step ${name} in monitor.yml`);
+  const indent = indentOf(lines[start]);
+  let end = start + 1;
+  while (end < lines.length && (lines[end].trim() === '' || indentOf(lines[end]) > indent)) end += 1;
+  return { start, end };
+}
+
+// The run block of the filing step: the lines after its run: | line up to the first line indented no
+// deeper than run:, with the indent of the first block line removed.
+function runBlock() {
+  const lines = workflowLines();
+  const { start, end } = stepRange(lines, STEP);
+  const at = lines.slice(start, end).findIndex((line) => line.trim() === 'run: |');
+  assert.ok(at >= 0, `no run: | line in the step ${STEP}`);
+  const runIndent = indentOf(lines[start + at]);
+  const block = [];
+  for (let index = start + at + 1; index < lines.length; index += 1) {
+    if (lines[index].trim() !== '' && indentOf(lines[index]) <= runIndent) break;
+    block.push(lines[index]);
+  }
+  while (block.length > 0 && block[block.length - 1].trim() === '') block.pop();
+  assert.ok(block.length > 0, 'the run block is empty');
+  const cut = indentOf(block[0]);
+  return `${block.map((line) => line.slice(cut)).join('\n')}\n`;
+}
+
+// The stub gh: it appends its arguments as one line to calls.log in the folder above its own, and
+// answers by its arguments, through jq when it is given --jq, as gh does.
+function stubGh(refuseCreate) {
+  const create = refuseCreate ? `echo "${REFUSAL}" >&2; exit 1` : `echo "${ISSUE_URL}"`;
+  return [
+    '#!/usr/bin/env bash',
+    'printf "%s\\n" "$*" >> "$(dirname "$0")/../calls.log"',
+    'expression=""',
+    'previous=""',
+    'for argument in "$@"; do',
+    '  if [ "$previous" = --jq ]; then expression="$argument"; fi',
+    '  previous="$argument"',
+    'done',
+    'answer() {',
+    '  if [ -n "$expression" ]; then printf "%s" "$1" | jq -r "$expression"; else printf "%s\\n" "$1"; fi',
+    '}',
+    'case "$1 $2" in',
+    `  "issue create") ${create} ;;`,
+    `  "api repos/priitkustala/ai-news-frontend/issues/999") answer '{"id": 4242, "number": 999}' ;;`,
+    '  "api --method") ;;',
+    `  "project view") answer '{"id": "project-stub-1", "number": 1}' ;;`,
+    `  "project field-list") answer '${JSON.stringify(FIELDS)}' ;;`,
+    `  "project item-add") answer '{"id": "item-stub-1"}' ;;`,
+    '  "project item-edit") ;;',
+    '  *) echo "stub gh: unexpected call" >&2; exit 2 ;;',
+    'esac',
+    '',
+  ].join('\n');
+}
+
+// Runs the run block of the filing step in a fresh folder under monitor/test, with or without the two
+// bug files; its exit code, output and the logged gh calls (null when no call was logged).
+async function runStep({ withBug, refuseCreate = false }) {
+  const block = runBlock();
+  const folder = mkdtempSync(join(HERE, '.file-bug-'));
+  try {
+    const bin = join(folder, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), stubGh(refuseCreate), { mode: 0o755 });
+    if (withBug) {
+      mkdirSync(join(folder, 'monitor-out'));
+      writeFileSync(join(folder, 'monitor-out', 'bug-title.txt'), `${TITLE}\n`);
+      writeFileSync(join(folder, 'monitor-out', 'bug-body.md'), '## Precondition\n\nstub body\n');
+    }
+    const env = { GITHUB_REPOSITORY: 'priitkustala/ai-news-frontend', GH_TOKEN: 'stub', PATH: `${bin}:${process.env.PATH}` };
+    const { code, stdout, stderr } = await new Promise((resolve, reject) => {
+      const child = spawn('bash', ['-e', '-c', block], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk));
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+    const log = join(folder, 'calls.log');
+    const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : null;
+    return { code, stdout, stderr, calls };
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test('F1 the filing step files the bug: the issue with its four labels, the sub-issue link under #27 and the board item in Backlog, in that order', async () => {
+  const result = await runStep({ withBug: true });
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.calls !== null && result.calls.length > 0, 'no gh call logged');
+  assert.equal(result.calls.length, 7, result.calls.join('\n'));
+  const [create, idRead, link, view, fields, add, edit] = result.calls;
+  assert.ok(create.startsWith('issue create --repo priitkustala/ai-news-frontend '), create);
+  const labels = [...create.matchAll(/--label (\S+)/g)].map((match) => match[1]);
+  assert.deepEqual(labels.sort(), [...LABELS].sort(), create);
+  assert.ok(create.includes(` --title ${TITLE} `), create);
+  assert.ok(create.endsWith(' --body-file monitor-out/bug-body.md'), create);
+  assert.equal(idRead, 'api repos/priitkustala/ai-news-frontend/issues/999 --jq .id');
+  assert.ok(link.startsWith('api --method POST repos/priitkustala/ai-news/issues/27/sub_issues '), link);
+  assert.match(link, / -F sub_issue_id=4242( |$)/);
+  assert.ok(view.startsWith('project view 1 --owner priitkustala '), view);
+  assert.ok(fields.startsWith('project field-list 1 --owner priitkustala --format json '), fields);
+  assert.equal(add, `project item-add 1 --owner priitkustala --url ${ISSUE_URL} --format json --jq .id`);
+  assert.ok(edit.startsWith('project item-edit '), edit);
+  for (const part of ['--id item-stub-1', '--project-id project-stub-1', '--field-id field-status-stub', '--single-select-option-id option-backlog-stub']) {
+    assert.ok(edit.includes(part), edit);
+  }
+});
+
+test('F2 no bug file, no GitHub call: without the two bug files the step exits 0 and says no bug to file', async () => {
+  const result = await runStep({ withBug: false });
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(result.stdout.includes('no bug to file'), result.stdout);
+  assert.ok(result.calls === null || result.calls.length === 0, `gh was called: ${result.calls}`);
+});
+
+test('F3 a refused call stops the step: a refused issue create ends the step with its error and no later call', async () => {
+  const result = await runStep({ withBug: true, refuseCreate: true });
+  assert.notEqual(result.code, 0);
+  assert.ok(result.stderr.includes(REFUSAL), result.stderr);
+  assert.ok(result.calls !== null && result.calls.length > 0, 'no gh call logged');
+  assert.deepEqual(
+    result.calls.map((call) => call.split(' ').slice(0, 2).join(' ')),
+    ['issue create'],
+  );
+});
+
+test('F4 the token in the filing step only: one line of monitor.yml reads a secret other than the probe secrets, inside File the outage bug, and the job check holds one environment line', () => {
+  const lines = workflowLines();
+  const secretLines = lines
+    .map((line, index) => ({ index, names: [...line.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]) }))
+    .filter((entry) => entry.names.length > 0);
+  assert.ok(secretLines.length > 0, 'no secret line in monitor.yml');
+  const others = secretLines.filter((entry) => entry.names.some((name) => !PROBE_SECRETS.includes(name)));
+  assert.equal(others.length, 1, `lines reading another secret: ${others.map((entry) => entry.index + 1).join(' ')}`);
+  const names = others[0].names.filter((name) => !PROBE_SECRETS.includes(name));
+  assert.equal(names.length, 1, 'more than one other secret on the line');
+  const { start, end } = stepRange(lines, STEP);
+  assert.ok(others[0].index > start && others[0].index < end, `the secret line ${others[0].index + 1} is not inside the step ${STEP}`);
+  assert.match(lines[others[0].index], /^\s+GH_TOKEN: \$\{\{ secrets\.[A-Za-z0-9_]+ \}\}$/);
+  assert.equal(lines.filter((line) => line.includes(names[0])).length, 1, 'the secret is named on another line');
+  const job = lines.indexOf('  check:');
+  assert.ok(job >= 0, 'no job check in monitor.yml');
+  let jobEnd = job + 1;
+  while (jobEnd < lines.length && (lines[jobEnd].trim() === '' || indentOf(lines[jobEnd]) > 2)) jobEnd += 1;
+  assert.equal(lines.slice(job, jobEnd).filter((line) => /^    environment: \S+$/.test(line)).length, 1, 'the job check has no environment line');
+  assert.equal(lines.filter((line) => /^\s*environment:/.test(line)).length, 1, 'an environment line outside the job check');
+});
