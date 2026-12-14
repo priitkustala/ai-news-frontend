@@ -201,3 +201,11 @@ test('F4 the token in the filing step only: one line of monitor.yml reads a secr
   assert.equal(lines.slice(job, jobEnd).filter((line) => /^    environment: \S+$/.test(line)).length, 1, 'the job check has no environment line');
   assert.equal(lines.filter((line) => /^\s*environment:/.test(line)).length, 1, 'an environment line outside the job check');
 });
+
+test('F5 a missing or truncated call log fails the reading: a removed log, or one whose sentinel line is gone, is never read as no call', async () => {
+  for (const withBug of [false, true]) {
+    for (const damage of ['remove', 'drop-sentinel']) {
+      await assert.rejects(runStep({ withBug, damage }), /call log/, `with bug ${withBug}, damage ${damage}`);
+    }
+  }
+});
