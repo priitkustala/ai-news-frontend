@@ -19,6 +19,7 @@ const TITLE = 'Production outage: client-site FAIL since 09:23Z (mon-client-site
 const LABELS = ['type-bug', 'severity-critical', 'agent-discovered', 'effort-M'];
 const PROBE_SECRETS = ['SMOKE_DATA_URL', 'MONITOR_READ_TOKEN'];
 const REFUSAL = 'stub gh: HTTP 403: issue create refused';
+const CALL_LOG_SENTINEL = '# call log of the stub gh, written before the step; not a call';
 
 // The board fields as gh project field-list --format json prints them: a text field and the Status
 // field with two options.
@@ -107,15 +108,27 @@ function stubGh(refuseCreate) {
   ].join('\n');
 }
 
+// The call log is required data: it is written with this line before the step runs, and a log that is
+// missing or has lost this line fails the reading, so a lost log never reads as no call.
+function readCallLog(log) {
+  assert.ok(existsSync(log), `the call log ${log} is missing`);
+  const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  assert.equal(lines[0], CALL_LOG_SENTINEL, `the call log ${log} has lost its sentinel line`);
+  return { sentinel: lines[0], calls: lines.slice(1) };
+}
+
 // Runs the run block of the filing step in a fresh folder under monitor/test, with or without the two
-// bug files; its exit code, output and the logged gh calls (null when no call was logged).
-async function runStep({ withBug, refuseCreate = false }) {
+// bug files; its exit code, output, the sentinel line of the call log and the logged gh calls. The
+// damage option removes the log (remove) or its sentinel line (drop-sentinel) after the step, for F5.
+async function runStep({ withBug, refuseCreate = false, damage = null }) {
   const block = runBlock();
   const folder = mkdtempSync(join(HERE, '.file-bug-'));
   try {
     const bin = join(folder, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'gh'), stubGh(refuseCreate), { mode: 0o755 });
+    const log = join(folder, 'calls.log');
+    writeFileSync(log, `${CALL_LOG_SENTINEL}\n`);
     if (withBug) {
       mkdirSync(join(folder, 'monitor-out'));
       writeFileSync(join(folder, 'monitor-out', 'bug-title.txt'), `${TITLE}\n`);
@@ -131,9 +144,9 @@ async function runStep({ withBug, refuseCreate = false }) {
       child.on('error', reject);
       child.on('close', (code) => resolve({ code, stdout, stderr }));
     });
-    const log = join(folder, 'calls.log');
-    const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : null;
-    return { code, stdout, stderr, calls };
+    if (damage === 'remove') rmSync(log);
+    if (damage === 'drop-sentinel') writeFileSync(log, readFileSync(log, 'utf8').split('\n').slice(1).join('\n'));
+    return { code, stdout, stderr, ...readCallLog(log) };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -142,6 +155,7 @@ async function runStep({ withBug, refuseCreate = false }) {
 test('F1 the filing step files the bug: the issue with its four labels, the sub-issue link under #27 and the board item in Backlog, in that order', async () => {
   const result = await runStep({ withBug: true });
   assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
   assert.ok(result.calls !== null && result.calls.length > 0, 'no gh call logged');
   assert.equal(result.calls.length, 7, result.calls.join('\n'));
   const [create, idRead, link, view, fields, add, edit] = result.calls;
@@ -166,13 +180,15 @@ test('F2 no bug file, no GitHub call: without the two bug files the step exits 0
   const result = await runStep({ withBug: false });
   assert.equal(result.code, 0, result.stderr);
   assert.ok(result.stdout.includes('no bug to file'), result.stdout);
-  assert.ok(result.calls === null || result.calls.length === 0, `gh was called: ${result.calls}`);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
+  assert.equal(result.calls.length, 0, `gh was called: ${result.calls.join(' | ')}`);
 });
 
 test('F3 a refused call stops the step: a refused issue create ends the step with its error and no later call', async () => {
   const result = await runStep({ withBug: true, refuseCreate: true });
   assert.notEqual(result.code, 0);
   assert.ok(result.stderr.includes(REFUSAL), result.stderr);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
   assert.ok(result.calls !== null && result.calls.length > 0, 'no gh call logged');
   assert.deepEqual(
     result.calls.map((call) => call.split(' ').slice(0, 2).join(' ')),
