@@ -3,9 +3,11 @@
 // workflow gathered; counts consecutive failed checks per probe; fires each rule of
 // monitor/alert-rules.json whose for value is reached; writes the new state; and, when a fired rule
 // has no open report, writes one triage report (a title file and a body file) that the workflow opens
-// as an issue. It reads its input files and writes into the out folder only; it sends no request.
-// It prints one line naming the fired rules and whether a report was written, never a value of an
-// input, because the logs of this public repository are readable by anyone.
+// as an issue. A fired outage rule (outage yes) with no open report gets the bug of monitor/bug.mjs
+// instead of the report (priitkustala/ai-news-frontend#59). It reads its input files and writes into
+// the out folder only; it sends no request. It prints one line naming the fired rules and whether a
+// report and a bug were written, never a value of an input, because the logs of this public
+// repository are readable by anyone.
 //
 // node monitor/alert.mjs --results <file> --previous <folder> --open <file> --context <folder> --out <folder>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROBES } from './probes.mjs';
 import { faultsOf } from './validate-rules.mjs';
+import { writeBug } from './bug.mjs';
 
 const RULES_FILE = fileURLToPath(new URL('./alert-rules.json', import.meta.url));
 const ARGUMENTS = ['results', 'previous', 'open', 'context', 'out'];
@@ -177,6 +180,7 @@ function readOpen(file) {
     if (issue === null || typeof issue !== 'object' || typeof issue.title !== 'string') {
       throw new Error(`open report ${index} has no title`);
     }
+    if (!Number.isInteger(issue.number)) throw new Error(`open report ${index} has no number`);
   });
   return document;
 }
@@ -264,6 +268,10 @@ function uidsOf(rules) {
   return rules.length > 0 ? rules.map((rule) => rule.uid).join(' ') : 'none';
 }
 
+function writtenOf(rules) {
+  return rules.length > 0 ? `yes (${uidsOf(rules)})` : 'no';
+}
+
 function run(argv, now) {
   const args = readArguments(argv);
   const rules = readRules();
@@ -273,7 +281,10 @@ function run(argv, now) {
   const outcomes = outcomesOf(parsed);
   const state = nextState(previous.state, outcomes, now);
   const fired = rules.filter((rule) => state.counts[rule.probe] >= rule.for);
-  const reported = fired.filter((rule) => !open.some((issue) => covers(issue.title, rule.uid)));
+  const coverOf = (uid) => open.find((issue) => covers(issue.title, uid));
+  const uncovered = fired.filter((rule) => coverOf(rule.uid) === undefined);
+  const reported = uncovered.filter((rule) => rule.outage === 'no');
+  const outages = uncovered.filter((rule) => rule.outage === 'yes');
 
   mkdirSync(args.out, { recursive: true });
   writeFileSync(join(args.out, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
@@ -281,9 +292,12 @@ function run(argv, now) {
     writeFileSync(join(args.out, TITLE_FILE), `Monitor alert ${uidsOf(reported)}\n`);
     writeFileSync(join(args.out, BODY_FILE), reportBody({ rules: reported, state, parsed, outcomes, contextFolder: args.context }));
   }
-  const covered = fired.filter((rule) => !reported.includes(rule));
+  if (outages.length > 0) {
+    writeBug(args.out, { rules: outages, allRules: rules, state, outcomes, coverOf, contextFolder: args.context, previousFolder: args.previous });
+  }
+  const covered = fired.filter((rule) => !uncovered.includes(rule));
   console.log(
-    `fired: ${uidsOf(fired)}; report written: ${reported.length > 0 ? `yes (${uidsOf(reported)})` : 'no'}; covered by an open report: ${uidsOf(covered)}; ${previous.note}`,
+    `fired: ${uidsOf(fired)}; report written: ${writtenOf(reported)}; bug written: ${writtenOf(outages)}; covered by an open report: ${uidsOf(covered)}; ${previous.note}`,
   );
 }
 
