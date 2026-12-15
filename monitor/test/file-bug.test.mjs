@@ -41,6 +41,9 @@ const BOARD = {
     },
   },
 };
+// The board of F8: the same board with the option Backlog renamed Later.
+const BOARD_NO_BACKLOG = structuredClone(BOARD);
+BOARD_NO_BACKLOG.data.user.projectV2.field.options[1].name = 'Later';
 // The answer of the add: the new board item.
 const ADDED = { data: { addProjectV2ItemById: { item: { id: 'item-stub-1' } } } };
 
@@ -91,11 +94,11 @@ function runBlock() {
 // The stub gh: it appends its arguments as one line to calls.log in the folder above its own, and
 // answers by its arguments, through jq when it is given --jq, as gh does. A GraphQL call is answered
 // by its query text (the fourth argument); every gh project call is refused as gh refused it for
-// board 1. refuseBoard refuses the board read the same way.
-function stubGh({ refuseCreate, refuseBoard }) {
+// board 1. refuseBoard refuses the board read the same way; noBacklog answers it with BOARD_NO_BACKLOG.
+function stubGh({ refuseCreate, refuseBoard, noBacklog }) {
   const create = refuseCreate ? `echo "${REFUSAL}" >&2; exit 1` : `echo "${ISSUE_URL}"`;
   const refusal = `echo "${OWNER_REFUSAL}" >&2; exit 1`;
-  const board = refuseBoard ? refusal : `answer '${JSON.stringify(BOARD)}'`;
+  const board = refuseBoard ? refusal : `answer '${JSON.stringify(noBacklog ? BOARD_NO_BACKLOG : BOARD)}'`;
   return [
     '#!/usr/bin/env bash',
     'printf "%s\\n" "$*" >> "$(dirname "$0")/../calls.log"',
@@ -138,13 +141,13 @@ function readCallLog(log) {
 // Runs the run block of the filing step in a fresh folder under monitor/test, with or without the two
 // bug files; its exit code, output, the sentinel line of the call log and the logged gh calls. The
 // damage option removes the log (remove) or its sentinel line (drop-sentinel) after the step, for F5.
-async function runStep({ withBug, refuseCreate = false, refuseBoard = false, damage = null }) {
+async function runStep({ withBug, refuseCreate = false, refuseBoard = false, noBacklog = false, damage = null }) {
   const block = runBlock();
   const folder = mkdtempSync(join(HERE, '.file-bug-'));
   try {
     const bin = join(folder, 'bin');
     mkdirSync(bin);
-    writeFileSync(join(bin, 'gh'), stubGh({ refuseCreate, refuseBoard }), { mode: 0o755 });
+    writeFileSync(join(bin, 'gh'), stubGh({ refuseCreate, refuseBoard, noBacklog }), { mode: 0o755 });
     const log = join(folder, 'calls.log');
     writeFileSync(log, `${CALL_LOG_SENTINEL}\n`);
     if (withBug) {
@@ -206,6 +209,15 @@ test('F7 a refused board read stops the step: it ends with the refusal, and no c
   assert.equal(result.calls.length, 4, result.calls.join('\n'));
   assert.ok(result.calls[2].startsWith('api --method POST repos/priitkustala/ai-news/issues/27/sub_issues '), result.calls[2]);
   assert.ok(!result.calls[3].includes('addProjectV2ItemById') && !result.calls[3].includes('item-add'), result.calls[3]);
+});
+
+test('F8 a board without the lane Backlog stops the step: it says so, ends with exit code 1, and no call follows the board read', async () => {
+  const result = await runStep({ withBug: true, noBacklog: true });
+  assert.equal(result.code, 1, result.stderr);
+  assert.ok(result.stdout.includes('board 1 has no Status field with the option Backlog'), result.stdout);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
+  assert.equal(result.calls.length, 4, result.calls.join('\n'));
+  assert.equal(result.calls[3], BOARD_READ);
 });
 
 test('F2 no bug file, no GitHub call: without the two bug files the step exits 0 and says no bug to file', async () => {
