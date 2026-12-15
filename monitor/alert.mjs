@@ -60,7 +60,7 @@ export function readArguments(argv) {
 }
 
 // A JSON file, or an error naming what it holds and the cause.
-function readJson(file, what) {
+export function readJson(file, what) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
@@ -69,7 +69,7 @@ function readJson(file, what) {
 }
 
 // The rules of MON-1, refused with every fault the validator of MON-1 names.
-function readRules() {
+export function readRules() {
   const document = readJson(RULES_FILE, 'alert rules');
   const faults = faultsOf(document);
   if (faults.length > 0) throw new Error(`alert rules not valid: ${faults.join('; ')}`);
@@ -173,7 +173,7 @@ export function nextState(previous, outcomes, now) {
 }
 
 // The open reports as gh issue list --json number,title prints them; refused when not that list.
-function readOpen(file) {
+export function readOpen(file) {
   const document = readJson(file, 'open reports file');
   if (!Array.isArray(document)) throw new Error('open reports file is not a list');
   document.forEach((issue, index) => {
