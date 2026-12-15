@@ -1,0 +1,10 @@
+[
+  {
+    "id": "issue-node-6",
+    "number": 240,
+    "title": "Source request: a new feed",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Source name\n\nA new feed\n\n### Kind\n\nfeed\n\n### Why readers want it\n\nIt covers model releases.\n",
+    "projectItems": []
+  }
+]

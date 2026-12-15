@@ -1,0 +1,44 @@
+{
+  "data": {
+    "user": {
+      "projectsV2": {
+        "nodes": [
+          {
+            "id": "project-eng",
+            "title": "Engineering board",
+            "fields": {
+              "nodes": [
+                {},
+                {
+                  "id": "field-eng",
+                  "name": "Status",
+                  "options": [
+                    { "id": "option-backlog", "name": "Backlog" },
+                    { "id": "option-done", "name": "Done" }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "project-pd",
+            "title": "Product Discovery",
+            "fields": {
+              "nodes": [
+                {},
+                {
+                  "id": "field-pd",
+                  "name": "Status",
+                  "options": [
+                    { "id": "option-inbox", "name": "Inbox" },
+                    { "id": "option-shaping", "name": "Shaping" }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

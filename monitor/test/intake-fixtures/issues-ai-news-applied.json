@@ -1,0 +1,18 @@
+[
+  {
+    "id": "issue-node-1",
+    "number": 230,
+    "title": "The feed shows one article twice",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Production impact\n\nNone\n\n### Precondition\n\nSigned in as a reader.\n\n### Steps\n\n1. Open the feed.\n",
+    "projectItems": [{ "title": "Operations board" }]
+  },
+  {
+    "id": "issue-node-2",
+    "number": 231,
+    "title": "The bookmark star does not fill",
+    "labels": [{ "name": "needs-triage" }, { "name": "type-bug" }],
+    "body": "### Production impact\n\nNone\n\n### Precondition\n\nSigned in as a reader.\n",
+    "projectItems": [{ "title": "Engineering board" }]
+  }
+]

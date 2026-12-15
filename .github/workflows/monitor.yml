@@ -11,6 +11,9 @@
 # step prints an env value, a header value or a response body. The owner sets the secrets and the variable.
 # A manual start (workflow_dispatch) can point the probes at another data or site address, for an induced failure;
 # empty means the production value. The job runs on main only.
+# The step Put new reports on their board (priitkustala/ai-news#232, OPS-3) adds every open alert report and form
+# report of ai-news and ai-news-frontend that stands on no board to the Operations board or the Product Discovery
+# board.
 name: monitor
 
 on:
@@ -160,6 +163,12 @@ jobs:
           else
             echo "no bug to file"
           fi
+
+      - name: Put new reports on their board
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.MONITOR_BOARD_TOKEN }}
+        run: node monitor/intake.mjs
 
       - name: Fail the check when a probe failed
         env:
