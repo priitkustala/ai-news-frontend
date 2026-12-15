@@ -1,0 +1,9 @@
+[
+  {
+    "id": "issue-node-7",
+    "title": "Monitor alert mon-not-paused",
+    "labels": [{ "name": "agent-discovered" }],
+    "body": "## Degradation\n\n- mon-not-paused: severity critical, outage no\n",
+    "projectItems": []
+  }
+]

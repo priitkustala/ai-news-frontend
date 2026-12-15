@@ -1,0 +1,68 @@
+{
+  "data": {
+    "user": {
+      "projectsV2": {
+        "nodes": [
+          {
+            "id": "project-eng",
+            "title": "Engineering board",
+            "fields": {
+              "nodes": [
+                {},
+                {
+                  "id": "field-eng",
+                  "name": "Status",
+                  "options": [
+                    { "id": "option-backlog", "name": "Backlog" },
+                    { "id": "option-done", "name": "Done" }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "project-ops",
+            "title": "Operations board",
+            "fields": {
+              "nodes": [
+                {},
+                {
+                  "id": "field-ops-kind",
+                  "name": "Kind",
+                  "options": [{ "id": "option-kind-triage", "name": "Triage" }]
+                },
+                {
+                  "id": "field-ops",
+                  "name": "Status",
+                  "options": [
+                    { "id": "option-triage", "name": "Triage" },
+                    { "id": "option-mitigation", "name": "Mitigation" },
+                    { "id": "option-postmortem", "name": "Postmortem" },
+                    { "id": "option-handed-over", "name": "Handed over" }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "project-pd",
+            "title": "Product Discovery",
+            "fields": {
+              "nodes": [
+                {},
+                {
+                  "id": "field-pd",
+                  "name": "Status",
+                  "options": [
+                    { "id": "option-inbox", "name": "Inbox" },
+                    { "id": "option-shaping", "name": "Shaping" }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
