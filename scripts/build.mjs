@@ -12,6 +12,9 @@
 // (priitkustala/ai-news-frontend#68). It
 // writes into dist/sw.js the list of the files its install stores for offline reading and the
 // cache name made from their content (priitkustala/ai-news-frontend#4, S-19).
+// FIREBASE_WEB_CONFIG, the Firebase web configuration as one line of JSON, switches on Google Analytics:
+// config.js gets it as analytics and dist/vendor the two SDK browser files (priitkustala/ai-news#260).
+// Without it the build carries no analytics: no key, no Firebase file.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,15 +48,62 @@ if (target === 'hosted') {
   }
 }
 
+// The Firebase web configuration of FIREBASE_WEB_CONFIG (#260), read once here: blank text is no
+// analytics; anything else is JSON with the seven fields as non-empty strings. No value is printed.
+const ANALYTICS_FIELDS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
+function analyticsConfig(text) {
+  if (!text?.trim()) return undefined;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // The parser's message quotes the text it read, so it is not printed: the field names only.
+    fail('FIREBASE_WEB_CONFIG is not JSON.');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) fail('FIREBASE_WEB_CONFIG is not a JSON object.');
+  const config = {};
+  for (const field of ANALYTICS_FIELDS) {
+    if (typeof parsed[field] !== 'string' || parsed[field].trim() === '') {
+      fail(`FIREBASE_WEB_CONFIG has no ${field} (a non-empty string).`);
+    }
+    config[field] = parsed[field];
+  }
+  return config;
+}
+
+// The two SDK browser files of the package firebase in dist/vendor when analytics is wanted, else
+// neither (a leftover of an earlier build is removed). firebase-analytics.js imports firebase-app.js
+// from the Google file host; that one import is pointed at the copy beside it.
+const ANALYTICS_SDK = ['firebase-app.js', 'firebase-analytics.js'];
+function writeAnalyticsSdk(wanted) {
+  const vendor = path.join(dist, 'vendor');
+  if (!wanted) {
+    for (const file of ANALYTICS_SDK) fs.rmSync(path.join(vendor, file), { force: true });
+    return;
+  }
+  const sdk = path.join(root, 'node_modules', 'firebase');
+  fs.copyFileSync(path.join(sdk, 'firebase-app.js'), path.join(vendor, 'firebase-app.js'));
+  const text = fs.readFileSync(path.join(sdk, 'firebase-analytics.js'), 'utf8');
+  const imports = text.match(/from\s*"https:\/\/www\.gstatic\.com\/firebasejs\/[^"/]+\/firebase-app\.js"/g) ?? [];
+  if (imports.length !== 1) {
+    fail(`node_modules/firebase/firebase-analytics.js has ${imports.length} imports of firebase-app.js from the Google file host, not one.`);
+  }
+  fs.writeFileSync(path.join(vendor, 'firebase-analytics.js'), text.replace(imports[0], 'from"./firebase-app.js"'));
+}
+
+const analytics = analyticsConfig(process.env.FIREBASE_WEB_CONFIG);
+
 fs.cpSync(path.join(root, 'public'), dist, { recursive: true });
 fs.mkdirSync(path.join(dist, 'vendor'), { recursive: true });
 fs.copyFileSync(
   path.join(root, 'node_modules', '@supabase', 'supabase-js', 'dist', 'umd', 'supabase.js'),
   path.join(dist, 'vendor', 'supabase.js'),
 );
+writeAnalyticsSdk(analytics !== undefined);
+// JSON.stringify leaves analytics out when it is undefined.
 fs.writeFileSync(
   path.join(dist, 'config.js'),
-  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey })};\n`,
+  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey, analytics })};\n`,
 );
 // img-src 'self' plus the image hosts, written only for the local test stack (#68); each must be an
 // http or https origin, nothing else.

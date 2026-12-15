@@ -14,6 +14,7 @@
 // and the sign-in card opens only at the address /#sign-in, which no screen links to
 // (priitkustala/ai-news-frontend#69, HB-1).
 import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
+import { startAnalytics } from './analytics/index.js';
 import { articleScreen } from './article/index.js';
 import { refreshBookmarks } from './bookmarks/control.js';
 import { bookmarksPanel } from './bookmarks/index.js';
@@ -29,6 +30,7 @@ import { statusRegion } from './status.js';
 import { registerServiceWorker } from './sw-register.js';
 
 registerServiceWorker();
+void startAnalytics(config.analytics);
 
 const client: SupabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },

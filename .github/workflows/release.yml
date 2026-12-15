@@ -6,6 +6,8 @@
 # This repository is public and its logs are readable by anyone: values reach the steps only through env,
 # the deploy key lives only in the runner's memory filesystem and is removed at the end of each job, and
 # nothing prints a secret. The owner sets the secrets and the variables; no agent dispatches or approves.
+# The variable FIREBASE_WEB_CONFIG, when the owner has set it, switches on Google Analytics in the built
+# client (priitkustala/ai-news#260); without it the build carries no analytics.
 name: release
 
 on:
@@ -45,6 +47,7 @@ jobs:
           AI_NEWS_BUILD_TARGET: hosted
           SMOKE_DATA_URL: ${{ secrets.SMOKE_DATA_URL }}
           PUBLISHABLE_KEY: ${{ secrets.SMOKE_PUBLISHABLE_KEY }}
+          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
         run: |
           data_url="${SMOKE_DATA_URL%/}"
           SUPABASE_URL="${data_url%/rest/v1}" npm run build
