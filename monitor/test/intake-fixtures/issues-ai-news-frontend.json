@@ -1,0 +1,26 @@
+[
+  {
+    "id": "issue-node-3",
+    "number": 105,
+    "title": "Monitor alert mon-feed-read",
+    "labels": [{ "name": "agent-discovered" }],
+    "body": "## Degradation\n\n- mon-feed-read: severity serious, outage no\n",
+    "projectItems": [{ "title": "Operations board" }]
+  },
+  {
+    "id": "issue-node-4",
+    "number": 110,
+    "title": "Monitor alert mon-client-site",
+    "labels": [{ "name": "agent-discovered" }],
+    "body": "## Degradation\n\n- mon-client-site: severity serious, outage no\n",
+    "projectItems": []
+  },
+  {
+    "id": "issue-node-5",
+    "number": 111,
+    "title": "Show the source of each article",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Problem\n\nThe source is hidden.\n\n### What they want\n\nIts name under the title.\n",
+    "projectItems": []
+  }
+]

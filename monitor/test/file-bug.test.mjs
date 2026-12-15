@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../../.github/workflows/monitor.yml', import.meta.url));
 const STEP = 'File the outage bug';
+const INTAKE_STEP = 'Put new reports on their board';
 const ISSUE_URL = 'https://github.com/priitkustala/ai-news-frontend/issues/999';
 const TITLE = 'Production outage: client-site FAIL since 09:23Z (mon-client-site-outage)';
 const LABELS = ['type-bug', 'severity-critical', 'agent-discovered', 'effort-M'];
@@ -196,20 +197,23 @@ test('F3 a refused call stops the step: a refused issue create ends the step wit
   );
 });
 
-test('F4 the token in the filing step only: one line of monitor.yml reads a secret other than the probe secrets, inside File the outage bug, and the job check holds one environment line', () => {
+test('F4 the token in two steps only: two lines of monitor.yml read the one secret other than the probe secrets, one inside File the outage bug and one inside Put new reports on their board, and the job check holds one environment line', () => {
   const lines = workflowLines();
   const secretLines = lines
     .map((line, index) => ({ index, names: [...line.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]) }))
     .filter((entry) => entry.names.length > 0);
   assert.ok(secretLines.length > 0, 'no secret line in monitor.yml');
   const others = secretLines.filter((entry) => entry.names.some((name) => !PROBE_SECRETS.includes(name)));
-  assert.equal(others.length, 1, `lines reading another secret: ${others.map((entry) => entry.index + 1).join(' ')}`);
-  const names = others[0].names.filter((name) => !PROBE_SECRETS.includes(name));
-  assert.equal(names.length, 1, 'more than one other secret on the line');
-  const { start, end } = stepRange(lines, STEP);
-  assert.ok(others[0].index > start && others[0].index < end, `the secret line ${others[0].index + 1} is not inside the step ${STEP}`);
-  assert.match(lines[others[0].index], /^\s+GH_TOKEN: \$\{\{ secrets\.[A-Za-z0-9_]+ \}\}$/);
-  assert.equal(lines.filter((line) => line.includes(names[0])).length, 1, 'the secret is named on another line');
+  assert.equal(others.length, 2, `lines reading another secret: ${others.map((entry) => entry.index + 1).join(' ')}`);
+  const names = others.flatMap((entry) => entry.names.filter((name) => !PROBE_SECRETS.includes(name)));
+  assert.equal(names.length, 2, 'more than one other secret on a line');
+  assert.equal(names[0], names[1], 'the two lines read different secrets');
+  [STEP, INTAKE_STEP].forEach((step, at) => {
+    const { start, end } = stepRange(lines, step);
+    assert.ok(others[at].index > start && others[at].index < end, `the secret line ${others[at].index + 1} is not inside the step ${step}`);
+    assert.match(lines[others[at].index], /^\s+GH_TOKEN: \$\{\{ secrets\.[A-Za-z0-9_]+ \}\}$/);
+  });
+  assert.equal(lines.filter((line) => line.includes(names[0])).length, 2, 'the secret is named on a third line');
   const job = lines.indexOf('  check:');
   assert.ok(job >= 0, 'no job check in monitor.yml');
   let jobEnd = job + 1;
