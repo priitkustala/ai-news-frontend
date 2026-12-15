@@ -1,0 +1,48 @@
+[
+  {
+    "data": {
+      "user": {
+        "projectV2": {
+          "items": {
+            "pageInfo": { "hasNextPage": true, "endCursor": "cursor-page-1" },
+            "nodes": [
+              {
+                "fieldValueByName": { "name": "Ready for Live" },
+                "content": { "number": 900001, "state": "OPEN", "repository": { "nameWithOwner": "priitkustala/ai-news" } }
+              },
+              {
+                "fieldValueByName": { "name": "Done" },
+                "content": { "number": 900002, "state": "CLOSED", "repository": { "nameWithOwner": "priitkustala/ai-news" } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "data": {
+      "user": {
+        "projectV2": {
+          "items": {
+            "pageInfo": { "hasNextPage": false, "endCursor": "cursor-page-2" },
+            "nodes": [
+              {
+                "fieldValueByName": { "name": "Ready for Live" },
+                "content": { "number": 900003, "state": "CLOSED", "repository": { "nameWithOwner": "priitkustala/ai-news-backend" } }
+              },
+              {
+                "fieldValueByName": { "name": "Backlog" },
+                "content": { "number": 900004, "state": "OPEN", "repository": { "nameWithOwner": "priitkustala/ai-news-frontend" } }
+              },
+              {
+                "fieldValueByName": null,
+                "content": { "number": 900005, "state": "OPEN", "repository": { "nameWithOwner": "priitkustala/ai-news-frontend" } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+]
