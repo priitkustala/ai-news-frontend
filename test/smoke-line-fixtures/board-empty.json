@@ -1,0 +1,23 @@
+[
+  {
+    "data": {
+      "user": {
+        "projectV2": {
+          "items": {
+            "pageInfo": { "hasNextPage": false, "endCursor": "cursor-page-1" },
+            "nodes": [
+              {
+                "fieldValueByName": { "name": "Done" },
+                "content": { "number": 900011, "state": "CLOSED", "repository": { "nameWithOwner": "priitkustala/ai-news" } }
+              },
+              {
+                "fieldValueByName": { "name": "Backlog" },
+                "content": { "number": 900012, "state": "OPEN", "repository": { "nameWithOwner": "priitkustala/ai-news-frontend" } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+]
