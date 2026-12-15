@@ -21,24 +21,33 @@ const LABELS = ['type-bug', 'severity-critical', 'agent-discovered', 'effort-M']
 const PROBE_SECRETS = ['SMOKE_DATA_URL', 'MONITOR_READ_TOKEN'];
 const REFUSAL = 'stub gh: HTTP 403: issue create refused';
 const CALL_LOG_SENTINEL = '# call log of the stub gh, written before the step; not a call';
+// What gh project printed for board 1 of this user account in run 49389596683 (priitkustala/ai-news#259).
+const OWNER_REFUSAL = 'unknown owner type';
 
-// The board fields as gh project field-list --format json prints them: a text field and the Status
-// field with two options.
-const FIELDS = {
-  fields: [
-    { id: 'field-title-stub', name: 'Title', type: 'ProjectV2Field' },
-    {
-      id: 'field-status-stub',
-      name: 'Status',
-      type: 'ProjectV2SingleSelectField',
-      options: [
-        { id: 'option-backlog-stub', name: 'Backlog' },
-        { id: 'option-done-stub', name: 'Done' },
-      ],
+// The answer of the board read: board 1 with its Status field and two options, Done first.
+const BOARD = {
+  data: {
+    user: {
+      projectV2: {
+        id: 'project-stub-1',
+        field: {
+          id: 'field-status-stub',
+          options: [
+            { id: 'option-done-stub', name: 'Done' },
+            { id: 'option-backlog-stub', name: 'Backlog' },
+          ],
+        },
+      },
     },
-  ],
-  totalCount: 2,
+  },
 };
+// The answer of the add: the new board item.
+const ADDED = { data: { addProjectV2ItemById: { item: { id: 'item-stub-1' } } } };
+
+// The three board calls whole, as the stub logs them.
+const BOARD_READ = 'api graphql -f query={user(login:"priitkustala"){projectV2(number:1){id field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}} --jq .data.user.projectV2 | "\\(.id) \\(.field.id) \\(.field.options[]? | select(.name == "Backlog") | .id)"';
+const BOARD_ADD = 'api graphql -f query=mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}} -f project=project-stub-1 -f content=issue-node-999 --jq .data.addProjectV2ItemById.item.id';
+const BOARD_LANE = 'api graphql -f query=mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}} -f project=project-stub-1 -f item=item-stub-1 -f field=field-status-stub -f option=option-backlog-stub --silent';
 
 function workflowLines() {
   const lines = readFileSync(WORKFLOW, 'utf8').split('\n');
@@ -80,9 +89,13 @@ function runBlock() {
 }
 
 // The stub gh: it appends its arguments as one line to calls.log in the folder above its own, and
-// answers by its arguments, through jq when it is given --jq, as gh does.
-function stubGh(refuseCreate) {
+// answers by its arguments, through jq when it is given --jq, as gh does. A GraphQL call is answered
+// by its query text (the fourth argument); every gh project call is refused as gh refused it for
+// board 1. refuseBoard refuses the board read the same way.
+function stubGh({ refuseCreate, refuseBoard }) {
   const create = refuseCreate ? `echo "${REFUSAL}" >&2; exit 1` : `echo "${ISSUE_URL}"`;
+  const refusal = `echo "${OWNER_REFUSAL}" >&2; exit 1`;
+  const board = refuseBoard ? refusal : `answer '${JSON.stringify(BOARD)}'`;
   return [
     '#!/usr/bin/env bash',
     'printf "%s\\n" "$*" >> "$(dirname "$0")/../calls.log"',
@@ -97,12 +110,16 @@ function stubGh(refuseCreate) {
     '}',
     'case "$1 $2" in',
     `  "issue create") ${create} ;;`,
-    `  "api repos/priitkustala/ai-news-frontend/issues/999") answer '{"id": 4242, "number": 999}' ;;`,
+    `  "api repos/priitkustala/ai-news-frontend/issues/999") answer '{"id": 4242, "node_id": "issue-node-999", "number": 999}' ;;`,
     '  "api --method") ;;',
-    `  "project view") answer '{"id": "project-stub-1", "number": 1}' ;;`,
-    `  "project field-list") answer '${JSON.stringify(FIELDS)}' ;;`,
-    `  "project item-add") answer '{"id": "item-stub-1"}' ;;`,
-    '  "project item-edit") ;;',
+    '  "api graphql")',
+    '    case "$4" in',
+    `      "query={user("*) ${board} ;;`,
+    `      "query=mutation("*addProjectV2ItemById*) answer '${JSON.stringify(ADDED)}' ;;`,
+    '      "query=mutation("*updateProjectV2ItemFieldValue*) ;;',
+    '      *) echo "stub gh: unexpected query" >&2; exit 2 ;;',
+    '    esac ;;',
+    `  "project "*) ${refusal} ;;`,
     '  *) echo "stub gh: unexpected call" >&2; exit 2 ;;',
     'esac',
     '',
@@ -121,13 +138,13 @@ function readCallLog(log) {
 // Runs the run block of the filing step in a fresh folder under monitor/test, with or without the two
 // bug files; its exit code, output, the sentinel line of the call log and the logged gh calls. The
 // damage option removes the log (remove) or its sentinel line (drop-sentinel) after the step, for F5.
-async function runStep({ withBug, refuseCreate = false, damage = null }) {
+async function runStep({ withBug, refuseCreate = false, refuseBoard = false, damage = null }) {
   const block = runBlock();
   const folder = mkdtempSync(join(HERE, '.file-bug-'));
   try {
     const bin = join(folder, 'bin');
     mkdirSync(bin);
-    writeFileSync(join(bin, 'gh'), stubGh(refuseCreate), { mode: 0o755 });
+    writeFileSync(join(bin, 'gh'), stubGh({ refuseCreate, refuseBoard }), { mode: 0o755 });
     const log = join(folder, 'calls.log');
     writeFileSync(log, `${CALL_LOG_SENTINEL}\n`);
     if (withBug) {
@@ -158,23 +175,37 @@ test('F1 the filing step files the bug: the issue with its four labels, the sub-
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.sentinel, CALL_LOG_SENTINEL);
   assert.ok(result.calls !== null && result.calls.length > 0, 'no gh call logged');
-  assert.equal(result.calls.length, 7, result.calls.join('\n'));
-  const [create, idRead, link, view, fields, add, edit] = result.calls;
+  assert.equal(result.calls.length, 6, result.calls.join('\n'));
+  const [create, idRead, link, read, add, lane] = result.calls;
   assert.ok(create.startsWith('issue create --repo priitkustala/ai-news-frontend '), create);
   const labels = [...create.matchAll(/--label (\S+)/g)].map((match) => match[1]);
   assert.deepEqual(labels.sort(), [...LABELS].sort(), create);
   assert.ok(create.includes(` --title ${TITLE} `), create);
   assert.ok(create.endsWith(' --body-file monitor-out/bug-body.md'), create);
-  assert.equal(idRead, 'api repos/priitkustala/ai-news-frontend/issues/999 --jq .id');
+  assert.equal(idRead, 'api repos/priitkustala/ai-news-frontend/issues/999 --jq "\\(.id) \\(.node_id)"');
   assert.ok(link.startsWith('api --method POST repos/priitkustala/ai-news/issues/27/sub_issues '), link);
   assert.match(link, / -F sub_issue_id=4242( |$)/);
-  assert.ok(view.startsWith('project view 1 --owner priitkustala '), view);
-  assert.ok(fields.startsWith('project field-list 1 --owner priitkustala --format json '), fields);
-  assert.equal(add, `project item-add 1 --owner priitkustala --url ${ISSUE_URL} --format json --jq .id`);
-  assert.ok(edit.startsWith('project item-edit '), edit);
-  for (const part of ['--id item-stub-1', '--project-id project-stub-1', '--field-id field-status-stub', '--single-select-option-id option-backlog-stub']) {
-    assert.ok(edit.includes(part), edit);
-  }
+  assert.equal(read, BOARD_READ);
+  assert.equal(add, BOARD_ADD);
+  assert.equal(lane, BOARD_LANE);
+});
+
+test('F6 no gh project call: with every gh project call refused as unknown owner type, the step ends 0 and makes none', async () => {
+  const result = await runStep({ withBug: true });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
+  assert.ok(result.calls.length > 0, 'no gh call logged');
+  assert.deepEqual(result.calls.filter((call) => call.startsWith('project')), []);
+});
+
+test('F7 a refused board read stops the step: it ends with the refusal, and no call follows the board read', async () => {
+  const result = await runStep({ withBug: true, refuseBoard: true });
+  assert.notEqual(result.code, 0);
+  assert.ok(result.stderr.includes(OWNER_REFUSAL), result.stderr);
+  assert.equal(result.sentinel, CALL_LOG_SENTINEL);
+  assert.equal(result.calls.length, 4, result.calls.join('\n'));
+  assert.ok(result.calls[2].startsWith('api --method POST repos/priitkustala/ai-news/issues/27/sub_issues '), result.calls[2]);
+  assert.ok(!result.calls[3].includes('addProjectV2ItemById') && !result.calls[3].includes('item-add'), result.calls[3]);
 });
 
 test('F2 no bug file, no GitHub call: without the two bug files the step exits 0 and says no bug to file', async () => {
