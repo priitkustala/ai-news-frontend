@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,12 +39,28 @@ async function withOut(body) {
   }
 }
 
+// A module for the node option --import that sets the clock of the child: a Date made with no
+// argument holds the given time, every other Date is the real one.
+function clockModule(now) {
+  const source = `const at = ${JSON.stringify(now)};
+const RealDate = globalThis.Date;
+globalThis.Date = class extends RealDate {
+  constructor(...args) {
+    if (args.length === 0) super(at);
+    else super(...args);
+  }
+};`;
+  return `data:text/javascript,${encodeURIComponent(source)}`;
+}
+
 // Runs monitor/alert.mjs on the named results, previous folder, open reports and context folder
-// into the out folder; its exit code, printed line, state, report files and bug files.
-async function runAlert({ results, previous = NO_PREVIOUS, open = fixture('open-none.json'), context = fixture('context'), out }) {
+// into the out folder, at the time now when it is given (else on the real clock); its exit code,
+// printed line, state, report files and bug files.
+async function runAlert({ results, previous = NO_PREVIOUS, open = fixture('open-none.json'), context = fixture('context'), out, now }) {
   const args = ['--results', fixture(results), '--previous', previous, '--open', open, '--context', context, '--out', out];
+  const clock = now === undefined ? [] : ['--import', clockModule(now)];
   const { code, stdout, stderr } = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...clock, SCRIPT, ...args], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => (stdout += chunk));
@@ -101,10 +117,10 @@ test('R2 failure fires a for 1 rule: one feed-read failure fires mon-feed-read a
 test('R2 for 2 rule needs two consecutive failures: the outage rule fires on the second failed check', () =>
   withOut((first) =>
     withOut(async (second) => {
-      const one = await runAlert({ results: 'results-client-site-fail.txt', out: first });
+      const one = await runAlert({ results: 'results-client-site-fail.txt', out: first, now: '2026-12-16T10:13:00Z' });
       assert.match(one.line, /^fired: mon-client-site; /);
       assert.equal(one.state.counts['client-site'], 1);
-      const two = await runAlert({ results: 'results-client-site-fail.txt', previous: first, out: second });
+      const two = await runAlert({ results: 'results-client-site-fail.txt', previous: first, out: second, now: '2026-12-16T11:13:00Z' });
       assert.match(two.line, /^fired: mon-client-site mon-client-site-outage; report written: yes \(mon-client-site\); bug written: yes \(mon-client-site-outage\);/);
       assert.match(two.line, /; previous state read$/);
       assert.equal(two.state.counts['client-site'], 2);
@@ -310,4 +326,182 @@ test('B5 the run addresses: the bug names this run, the previous run and the cov
       assert.match(missing, /- Previous run: not available \(.*run-url\.txt.*\)/);
       assert.ok(missing.includes('- Triage report of mon-client-site: none open'), missing);
     }),
+  ));
+
+// The counting rule of priitkustala/ai-news#267: the check starts three times an hour, and a probe
+// that keeps failing counts at most once in 50 minutes. Each test below writes its previous state
+// into a fresh folder and runs the real alert.mjs at a fixed time.
+const PROBE_NAMES = ['ingestion', 'data-interface', 'feed-read', 'client-site', 'not-paused'];
+
+// One value per probe: the given ones, and the rest value for every other probe.
+function perProbe(given, rest) {
+  return Object.fromEntries(PROBE_NAMES.map((probe) => [probe, Object.hasOwn(given, probe) ? given[probe] : rest]));
+}
+
+// A previous state with the given count, since, checkedAt and, when given, countedAt of client-site;
+// every other probe 0 and null. A checkedAt or countedAt that is not given is left out of the file.
+function clientSiteState({ count, since, checkedAt, countedAt }) {
+  const state = { checkedAt, counts: perProbe({ 'client-site': count }, 0), since: perProbe({ 'client-site': since }, null) };
+  if (countedAt !== undefined) state.countedAt = perProbe({ 'client-site': countedAt }, null);
+  return state;
+}
+
+// The usual previous state: one counted failure of client-site at 10:13, and a check at 10:33.
+const USUAL = { count: 1, since: '2026-12-16T10:13:00Z', checkedAt: '2026-12-16T10:33:00Z', countedAt: '2026-12-16T10:13:00Z' };
+
+// Runs the test body with a fresh previous folder holding the given state, removed afterwards.
+function withPrevious(state, body) {
+  return withOut((folder) => {
+    writeFileSync(join(folder, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+    return body(folder);
+  });
+}
+
+// The count, since and countedAt of a new state, to be compared whole.
+function counting(state) {
+  return { counts: state.counts, since: state.since, countedAt: state.countedAt };
+}
+
+// The expected count, since and countedAt: the given entries, 0 and null for every other probe.
+function expected(counts, since, countedAt) {
+  return { counts: perProbe(counts, 0), since: perProbe(since, null), countedAt: perProbe(countedAt, null) };
+}
+
+function clientSite(count, since, countedAt) {
+  return expected({ 'client-site': count }, { 'client-site': since }, { 'client-site': countedAt });
+}
+
+// The previous state was read, and this check's time is the checkedAt of the new state.
+function assertReadAt(result, now) {
+  assert.match(result.line, /; previous state read$/);
+  assert.equal(result.state.checkedAt, now);
+}
+
+test('C1 a failure 10 minutes after the last counted one does not count: the count stays 1 and the outage rule does not fire', () =>
+  withPrevious(clientSiteState({ ...USUAL, checkedAt: '2026-12-16T10:13:00Z' }), (previous) =>
+    withOut(async (out) => {
+      const now = '2026-12-16T10:23:00Z';
+      const result = await runAlert({ results: 'results-client-site-fail.txt', previous, out, now });
+      assertReadAt(result, now);
+      assert.match(result.line, /^fired: mon-client-site; /);
+      assert.deepEqual(counting(result.state), clientSite(1, '2026-12-16T10:13:00Z', '2026-12-16T10:13:00Z'));
+    }),
+  ));
+
+test('C2 a failure 50 minutes after the last counted one counts, also with a check in between: 11:03:00 counts 2, 11:02:59 keeps 1', () =>
+  withPrevious(clientSiteState(USUAL), (previous) =>
+    withOut((first) =>
+      withOut(async (second) => {
+        const at50 = '2026-12-16T11:03:00Z';
+        const counted = await runAlert({ results: 'results-client-site-fail.txt', previous, out: first, now: at50 });
+        assertReadAt(counted, at50);
+        assert.deepEqual(counting(counted.state), clientSite(2, '2026-12-16T10:13:00Z', at50));
+        const before50 = '2026-12-16T11:02:59Z';
+        const kept = await runAlert({ results: 'results-client-site-fail.txt', previous, out: second, now: before50 });
+        assertReadAt(kept, before50);
+        assert.deepEqual(counting(kept.state), clientSite(1, '2026-12-16T10:13:00Z', '2026-12-16T10:13:00Z'));
+      }),
+    ),
+  ));
+
+test('C3 a pass sets the count to 0 and clears both times, however short the gap', () =>
+  withPrevious(clientSiteState(USUAL), (previous) =>
+    withOut(async (out) => {
+      const now = '2026-12-16T10:53:00Z';
+      const result = await runAlert({ results: 'results-green.txt', previous, out, now });
+      assertReadAt(result, now);
+      assert.deepEqual(counting(result.state), expected({}, {}, {}));
+    }),
+  ));
+
+test('C4 a previous state without countedAt is read with its check time: 10:33 keeps 1 and counts from 10:23, 11:13 counts 2', () =>
+  withPrevious(clientSiteState({ count: 1, since: '2026-12-16T09:23:00Z', checkedAt: '2026-12-16T10:23:00Z' }), (previous) =>
+    withOut((first) =>
+      withOut(async (second) => {
+        const soon = '2026-12-16T10:33:00Z';
+        const kept = await runAlert({ results: 'results-client-site-fail.txt', previous, out: first, now: soon });
+        assertReadAt(kept, soon);
+        assert.deepEqual(counting(kept.state), clientSite(1, '2026-12-16T09:23:00Z', '2026-12-16T10:23:00Z'));
+        const later = '2026-12-16T11:13:00Z';
+        const counted = await runAlert({ results: 'results-client-site-fail.txt', previous, out: second, now: later });
+        assertReadAt(counted, later);
+        assert.deepEqual(counting(counted.state), clientSite(2, '2026-12-16T09:23:00Z', later));
+      }),
+    ),
+  ));
+
+test('C5 the first failure after a pass counts 1 whatever the gap: feed-read counts 1 from this check', () =>
+  withPrevious(clientSiteState(USUAL), (previous) =>
+    withOut(async (out) => {
+      const now = '2026-12-16T10:53:00Z';
+      const result = await runAlert({ results: 'results-feed-read-fail.txt', previous, out, now });
+      assertReadAt(result, now);
+      assert.deepEqual(counting(result.state), expected({ 'feed-read': 1 }, { 'feed-read': now }, { 'feed-read': now }));
+    }),
+  ));
+
+test('C6 each probe has its own counted time: data-interface counts 2, feed-read keeps 1, not-paused counts 1', () => {
+  const state = {
+    checkedAt: '2026-12-16T10:33:00Z',
+    counts: perProbe({ 'data-interface': 1, 'feed-read': 1 }, 0),
+    since: perProbe({ 'data-interface': '2026-12-16T10:13:00Z', 'feed-read': '2026-12-16T10:33:00Z' }, null),
+    countedAt: perProbe({ 'data-interface': '2026-12-16T10:13:00Z', 'feed-read': '2026-12-16T10:33:00Z' }, null),
+  };
+  return withPrevious(state, (previous) =>
+    withOut(async (out) => {
+      const now = '2026-12-16T11:03:00Z';
+      const result = await runAlert({ results: 'results-wrong-data-address.txt', previous, out, now });
+      assertReadAt(result, now);
+      assert.deepEqual(
+        counting(result.state),
+        expected(
+          { 'data-interface': 2, 'feed-read': 1, 'not-paused': 1 },
+          { 'data-interface': '2026-12-16T10:13:00Z', 'feed-read': '2026-12-16T10:33:00Z', 'not-paused': now },
+          { 'data-interface': now, 'feed-read': '2026-12-16T10:33:00Z', 'not-paused': now },
+        ),
+      );
+    }),
+  );
+});
+
+test('C7 a state with a count and no valid time to count from is refused and the counts start at 0', () =>
+  withPrevious(clientSiteState({ ...USUAL, countedAt: 'yesterday' }), (wrongTime) =>
+    withPrevious(clientSiteState({ count: 1, since: '2026-12-16T10:13:00Z' }), (noTime) =>
+      withOut((first) =>
+        withOut(async (second) => {
+          const now = '2026-12-16T11:13:00Z';
+          for (const [previous, out] of [[wrongTime, first], [noTime, second]]) {
+            const result = await runAlert({ results: 'results-client-site-fail.txt', previous, out, now });
+            assert.ok(result.line.endsWith('; previous state not valid (counted time of client-site missing), counts start at 0'), result.line);
+            assert.deepEqual(counting(result.state), clientSite(1, now, now));
+          }
+        }),
+      ),
+    ),
+  ));
+
+test('C8 two starts 20 minutes apart in one outage write one bug: the second start counts nothing and is covered by the open bug', () =>
+  withPrevious(clientSiteState({ ...USUAL, checkedAt: '2026-12-16T10:53:00Z' }), (previous) =>
+    withOut((first) =>
+      withOut((openFolder) =>
+        withOut(async (second) => {
+          const firstStart = '2026-12-16T11:13:00Z';
+          const one = await runAlert({ results: 'results-client-site-fail.txt', previous, open: fixture('open-client-site.json'), out: first, now: firstStart });
+          assertReadAt(one, firstStart);
+          assert.deepEqual(counting(one.state), clientSite(2, '2026-12-16T10:13:00Z', firstStart));
+          assert.equal(one.bugTitle, 'Production outage: client-site FAIL since 10:13Z (mon-client-site-outage)');
+          assert.equal(one.title, null);
+          const open = join(openFolder, 'open.json');
+          const entries = JSON.parse(readFileSync(fixture('open-client-site.json'), 'utf8'));
+          writeFileSync(open, JSON.stringify([...entries, { number: 12, title: one.bugTitle }]));
+          const secondStart = '2026-12-16T11:33:00Z';
+          const two = await runAlert({ results: 'results-client-site-fail.txt', previous: first, open, out: second, now: secondStart });
+          assertReadAt(two, secondStart);
+          assert.deepEqual(counting(two.state), clientSite(2, '2026-12-16T10:13:00Z', firstStart));
+          assert.equal(two.bugTitle, null);
+          assert.equal(two.title, null);
+          assert.match(two.line, /; covered by an open report: mon-client-site mon-client-site-outage; /);
+        }),
+      ),
+    ),
   ));
