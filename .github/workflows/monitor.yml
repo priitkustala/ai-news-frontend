@@ -152,14 +152,14 @@ jobs:
           if [ -f monitor-out/bug-title.txt ]; then
             url=$(gh issue create --repo "$GITHUB_REPOSITORY" --label type-bug --label severity-critical --label agent-discovered --label effort-M --title "$(cat monitor-out/bug-title.txt)" --body-file monitor-out/bug-body.md)
             echo "bug filed: $url"
-            issue_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/${url##*/}" --jq .id)
+            issue=$(gh api "repos/$GITHUB_REPOSITORY/issues/${url##*/}" --jq '"\(.id) \(.node_id)"')
+            read -r issue_id node_id <<< "$issue"
             gh api --method POST repos/priitkustala/ai-news/issues/27/sub_issues -F "sub_issue_id=$issue_id" --silent
-            project_id=$(gh project view 1 --owner priitkustala --format json --jq .id)
-            ids=$(gh project field-list 1 --owner priitkustala --format json --jq '.fields[] | select(.name == "Status") | "\(.id) \(.options[] | select(.name == "Backlog") | .id)"')
-            read -r field_id option_id <<< "$ids"
+            board=$(gh api graphql -f query='{user(login:"priitkustala"){projectV2(number:1){id field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}' --jq '.data.user.projectV2 | "\(.id) \(.field.id) \(.field.options[]? | select(.name == "Backlog") | .id)"')
+            read -r project_id field_id option_id <<< "$board"
             if [ -z "$option_id" ]; then echo "board 1 has no Status field with the option Backlog"; exit 1; fi
-            item_id=$(gh project item-add 1 --owner priitkustala --url "$url" --format json --jq .id)
-            gh project item-edit --id "$item_id" --project-id "$project_id" --field-id "$field_id" --single-select-option-id "$option_id"
+            item_id=$(gh api graphql -f query='mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}' -f "project=$project_id" -f "content=$node_id" --jq .data.addProjectV2ItemById.item.id)
+            gh api graphql -f query='mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}' -f "project=$project_id" -f "item=$item_id" -f "field=$field_id" -f "option=$option_id" --silent
           else
             echo "no bug to file"
           fi

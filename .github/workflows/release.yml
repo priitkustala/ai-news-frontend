@@ -99,6 +99,29 @@ jobs:
       SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
       SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
 
+  # The smoke result on every board item in Ready for Live (priitkustala/ai-news-frontend#67): one line per item,
+  # on the owner's manual start only, after a smoke that passed or failed; no count, no trace, no upload.
+  smoke-line:
+    needs: smoke
+    if: always() && github.event_name == 'workflow_dispatch' && (needs.smoke.result == 'success' || needs.smoke.result == 'failure')
+    runs-on: ubuntu-24.04
+    environment: monitor-board
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Post the smoke line
+        env:
+          GH_TOKEN: ${{ secrets.MONITOR_BOARD_TOKEN }}
+          SMOKE_COLOUR: ${{ needs.smoke.result == 'success' && 'green' || 'red' }}
+        run: node release/post-smoke-line.mjs "$SMOKE_COLOUR" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
   promote:
     needs: [preview, smoke]
     if: github.event_name == 'workflow_dispatch'
