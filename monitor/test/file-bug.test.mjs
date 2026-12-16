@@ -19,7 +19,6 @@ const ISSUE_URL = 'https://github.com/priitkustala/ai-news-frontend/issues/999';
 const TITLE = 'Production outage: client-site FAIL since 09:23Z (mon-client-site-outage)';
 const LABELS = ['type-bug', 'severity-critical', 'agent-discovered', 'effort-M'];
 const PROBE_SECRETS = ['SMOKE_DATA_URL', 'MONITOR_READ_TOKEN'];
-const PUSH_SECRETS = ['PUSH_SUBSCRIPTION', 'PUSH_VAPID_PRIVATE_KEY'];
 const REFUSAL = 'stub gh: HTTP 403: issue create refused';
 const CALL_LOG_SENTINEL = '# call log of the stub gh, written before the step; not a call';
 // What gh project printed for board 1 of this user account in run 49389596683 (priitkustala/ai-news#259).
@@ -241,16 +240,15 @@ test('F3 a refused call stops the step: a refused issue create ends the step wit
   );
 });
 
-test('F4 the token in two steps only: two lines of monitor.yml read the one secret other than the probe secrets, one inside File the outage bug and one inside Put new reports on their board, the two push secrets only inside Send the push of a critical alert, and the job check holds one environment line', () => {
+test('F4 the token in two steps only: two lines of monitor.yml read the one secret other than the probe secrets, one inside File the outage bug and one inside Put new reports on their board, and the job check holds one environment line', () => {
   const lines = workflowLines();
   const secretLines = lines
     .map((line, index) => ({ index, names: [...line.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]) }))
     .filter((entry) => entry.names.length > 0);
   assert.ok(secretLines.length > 0, 'no secret line in monitor.yml');
-  const known = [...PROBE_SECRETS, ...PUSH_SECRETS];
-  const others = secretLines.filter((entry) => entry.names.some((name) => !known.includes(name)));
+  const others = secretLines.filter((entry) => entry.names.some((name) => !PROBE_SECRETS.includes(name)));
   assert.equal(others.length, 2, `lines reading another secret: ${others.map((entry) => entry.index + 1).join(' ')}`);
-  const names = others.flatMap((entry) => entry.names.filter((name) => !known.includes(name)));
+  const names = others.flatMap((entry) => entry.names.filter((name) => !PROBE_SECRETS.includes(name)));
   assert.equal(names.length, 2, 'more than one other secret on a line');
   assert.equal(names[0], names[1], 'the two lines read different secrets');
   [STEP, INTAKE_STEP].forEach((step, at) => {
@@ -259,16 +257,6 @@ test('F4 the token in two steps only: two lines of monitor.yml read the one secr
     assert.match(lines[others[at].index], /^\s+GH_TOKEN: \$\{\{ secrets\.[A-Za-z0-9_]+ \}\}$/);
   });
   assert.equal(lines.filter((line) => line.includes(names[0])).length, 2, 'the secret is named on a third line');
-  const pushLines = secretLines.filter((entry) => entry.names.some((name) => PUSH_SECRETS.includes(name)));
-  assert.equal(pushLines.length, 2, `lines reading a push secret: ${pushLines.map((entry) => entry.index + 1).join(' ')}`);
-  const sending = stepRange(lines, 'Send the push of a critical alert');
-  PUSH_SECRETS.forEach((name) => {
-    const reading = pushLines.filter((entry) => entry.names.includes(name));
-    assert.equal(reading.length, 1, `the push secret ${name} is not read on exactly one line`);
-    assert.deepEqual(reading[0].names, [name], `the line ${reading[0].index + 1} reads more than the push secret ${name}`);
-    assert.ok(reading[0].index > sending.start && reading[0].index < sending.end, `the push secret line ${reading[0].index + 1} is not inside the step Send the push of a critical alert`);
-    assert.equal(lines.filter((line) => line.includes(name)).length, 1, `the push secret ${name} is named on another line`);
-  });
   const job = lines.indexOf('  check:');
   assert.ok(job >= 0, 'no job check in monitor.yml');
   let jobEnd = job + 1;

@@ -170,26 +170,6 @@ jobs:
           GH_TOKEN: ${{ secrets.MONITOR_BOARD_TOKEN }}
         run: node monitor/intake.mjs
 
-      # The push of a critical alert (priitkustala/ai-news-frontend#60): when a critical rule reaches its for value in
-      # this check, one push to the owner's phone names the failing probe, the start time and the open report. The
-      # sender's package is installed only then. The two secrets reach only the sending step, which prints neither.
-      - name: Prepare the push of a critical alert
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue list --repo "$GITHUB_REPOSITORY" --label agent-discovered --state open --limit 1000 --json number,title > monitor-open.json
-          node monitor/push.mjs --previous monitor-previous --open monitor-open.json --run "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --out monitor-out
-          if [ -f monitor-out/push.json ]; then npm ci --ignore-scripts; fi
-
-      - name: Send the push of a critical alert
-        if: always()
-        env:
-          PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
-          PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
-        run: |
-          if [ -f monitor-out/push.json ]; then node monitor/send-push.mjs monitor-out/push.json; else echo "no push to send"; fi
-
       - name: Fail the check when a probe failed
         env:
           PROBE_EXIT_CODE: ${{ steps.probes.outputs.exit_code }}
