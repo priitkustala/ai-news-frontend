@@ -1,7 +1,7 @@
-# Hourly production check (priitkustala/ai-news-frontend#58, MON-2 under priitkustala/ai-news#27): runs the five
-# probes of MON-1 (monitor/probes.mjs) against production every hour, keeps each check's result lines and the
-# consecutive failure counts as the artifact monitor-state, reads the previous check's artifact so that a rule's for
-# value counts consecutive failed checks, and on a fired rule of monitor/alert-rules.json opens one triage report as a
+# Production check (priitkustala/ai-news-frontend#58, MON-2 under priitkustala/ai-news#27): runs the five
+# probes of MON-1 (monitor/probes.mjs) against production at each start, keeps each check's result lines and the
+# failure counts as the artifact monitor-state, reads the previous check's artifact so that a rule's for
+# value counts failed checks, and on a fired rule of monitor/alert-rules.json opens one triage report as a
 # plain issue labelled agent-discovered (monitor/alert.mjs fills it; no model runs here). At most one open report per
 # rule. It detects and reports only: a person executes any mitigation, and nothing is rolled back, redeployed or
 # written to the hosted data by this workflow. The probes only read; the only write is gh issue create in this
@@ -14,6 +14,12 @@
 # The step Put new reports on their board (priitkustala/ai-news#232, OPS-3) adds every open alert report and form
 # report of ai-news and ai-news-frontend that stands on no board to the Operations board or the Product Discovery
 # board.
+# How often it runs: the schedule asks GitHub for three starts an hour, at minutes 13, 33 and 53
+# (priitkustala/ai-news#267), and a probe that keeps failing counts at most once in 50 minutes, so a rule with for 2
+# fires at the earliest 50 minutes after the first failed check. GitHub does not promise a scheduled start: while the
+# schedule asked for one start an hour, it ran this check one to three times a day (2026-11-25 to 2026-12-16, read on
+# 2026-12-17). The real rate, starts per UTC day, is read with this command:
+# gh run list --repo priitkustala/ai-news-frontend --workflow monitor.yml --event schedule --limit 100 --json createdAt --jq '[.[].createdAt[0:10]] | group_by(.) | map([.[0], length])'
 name: monitor
 
 on:
@@ -146,7 +152,8 @@ jobs:
 
       # The outage bug (priitkustala/ai-news-frontend#59): when the alert step wrote the bug files, file the bug as
       # an issue of this repository, link it as a sub-issue of priitkustala/ai-news#27 and put it in Backlog of
-      # board 1. Only this step reads the board-write secret, and the environment of the job allows main only.
+      # board 1. This step and the step Put new reports on their board read the board-write secret, and the
+      # environment of the job allows main only.
       # Each id it reads goes only into the next board call and is printed nowhere.
       - name: File the outage bug
         env:
