@@ -8,7 +8,7 @@ work here. Changes to this file are reviewed in a pull request like code.
 The iPhone app of ai-news: the owner reads AI-specific news in it. It talks to the backend only through the backend's published interface. Backend services are not in this repository; they live in `ai-news-backend`.
 
 - Language/runtime: TypeScript, compiled by tsc 7.0.2, for the browser; a plain installable browser client (OD-06 A); the scripts run on Node 22 (OD-03)
-- Frameworks: none; Tailwind CSS 4.3.3 with basecoat-css 1.0.2 (OD-45); @supabase/supabase-js 2.117.2 for the data interface and sign-in
+- Frameworks: none; Tailwind CSS 4.3.3 with basecoat-css 1.0.2 (OD-45); @supabase/supabase-js 2.117.2 for the data interface and sign-in; firebase 13.3.0 for the web analytics only (priitkustala/ai-news#260)
 - Deployment: the static files of `dist/` on Firebase Hosting (OD-22), released only by the workflow `.github/workflows/release.yml` when the owner starts it by hand in Actions (priitkustala/ai-news#56, frontend#63; section Release and rollback)
 - Owning team: ai-news; team context: `ai-news-team-context`
 
@@ -29,7 +29,7 @@ priitkustala/ai-news#94.
 |---|---|---|
 | Install | box | `npm ci --ignore-scripts` and `cd e2e && npm ci` |
 | Browser for the scenarios, once per box | box | `cd e2e && npx playwright install webkit`, then its system libraries: `sudo -E env PATH="$PATH" apt-get update && sudo -E env PATH="$PATH" npx playwright install-deps webkit` (apt through the box's gateway: `deb.debian.org` and `security.debian.org` are on the allowlist; repeat after the box is rebuilt) |
-| Build and type check | box | `npm run build` (tsc strict, Tailwind CSS, then `scripts/build.mjs` writes `dist/` with `SUPABASE_URL` of `.env.local` and `PUBLISHABLE_KEY` of the environment; a shell without the key, such as a `docker exec`, stops at `PUBLISHABLE_KEY is not set`) |
+| Build and type check | box | `npm run build` (tsc strict, Tailwind CSS, then `scripts/build.mjs` writes `dist/` with `SUPABASE_URL` of `.env.local` and `PUBLISHABLE_KEY` of the environment, and with the web analytics only where the optional `FIREBASE_WEB_CONFIG` is set; a shell without the key, such as a `docker exec`, stops at `PUBLISHABLE_KEY is not set`) |
 | Serve the client | box | `npm start` (`http://localhost:3000`, loopback only; stop with Ctrl+C) |
 | Seed a fixture set | box | `node scripts/backend-command.mjs seed <fixture-set> <run-marker>` (through the backend's relay) |
 | Development sign-in, client | box, client served | `node scripts/app-sign-in.mjs owner <storage-state-file>` (or `second-user`) |
@@ -88,7 +88,7 @@ f=<folder>; b=<backend>
 
 ## Release and rollback
 
-Set up by priitkustala/ai-news#56. The Firebase CLI is firebase-tools 15.33.0, pinned in its own
+Set up by priitkustala/ai-news#56. The Firebase CLI is firebase-tools at the version pinned in its own
 folder `release/` (`release/package.json` and its lockfile) and always called as
 `release/node_modules/.bin/firebase` from the repository root.
 
@@ -124,6 +124,8 @@ that the channel serves the same shell cache name as `previous-live` (`ROLLBACK 
   secret `FIREBASE_SERVICE_ACCOUNT`, the variables `FIREBASE_PROJECT_ID` and `FIREBASE_SITE_ID`, and
   the four smoke secrets of #53 (`SMOKE_DATA_URL`, `SMOKE_PUBLISHABLE_KEY`, `SMOKE_EMAIL`,
   `SMOKE_PASSWORD`).
+  The repository variable `FIREBASE_WEB_CONFIG` is optional: `release.yml` passes it to the build, and
+  the web analytics of priitkustala/ai-news#260 starts only where the owner has set it.
 
 ## Protected Areas
 
