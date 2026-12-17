@@ -18,7 +18,10 @@ name: monitor
 
 on:
   schedule:
-    - cron: '23 * * * *'
+    # Three starts an hour, because GitHub delays or drops scheduled starts (priitkustala/ai-news#267).
+    - cron: '13 * * * *'
+    - cron: '33 * * * *'
+    - cron: '53 * * * *'
   workflow_dispatch:
     inputs:
       data_url:

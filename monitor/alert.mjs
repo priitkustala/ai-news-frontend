@@ -1,6 +1,7 @@
 // The alert step of MON-2 (priitkustala/ai-news-frontend#58). It reads the result lines of one check
 // of monitor/probes.mjs, the state of the previous check, the open reports and the context files the
-// workflow gathered; counts consecutive failed checks per probe; fires each rule of
+// workflow gathered; counts consecutive failed checks per probe, a probe at most once in 50 minutes
+// because the check starts three times an hour (priitkustala/ai-news#267); fires each rule of
 // monitor/alert-rules.json whose for value is reached; writes the new state; and, when a fired rule
 // has no open report, writes one triage report (a title file and a body file) that the workflow opens
 // as an issue. A fired outage rule (outage yes) with no open report gets the bug of monitor/bug.mjs
@@ -33,6 +34,8 @@ const PROBE_LINE = /^(\S+) (PASS|FAIL) (.*)$/;
 const INPUT_LINE = /^input MONITOR_[A-Z_]+ (missing|invalid)$/;
 const NO_ANSWER = /^no answer within \d+ ms$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+// The least time between two counted failures of a probe, so that three starts an hour count one outage once an hour.
+const COUNT_GAP_MS = 50 * 60 * 1000;
 
 const BLAST_RADIUS = {
   'client-site': 'the client site: the app may not load for its reader',
@@ -112,22 +115,34 @@ function emptyState() {
     checkedAt: null,
     counts: Object.fromEntries(PROBES.map((probe) => [probe, 0])),
     since: Object.fromEntries(PROBES.map((probe) => [probe, null])),
+    countedAt: Object.fromEntries(PROBES.map((probe) => [probe, null])),
   };
 }
 
-// The fault of the shape of a parsed state, or null: an object holding a counts and a since object.
+// The fault of the shape of a parsed state, or null: an object holding a counts and a since object,
+// and a countedAt object when it has one (a state written before priitkustala/ai-news#267 has none).
 function shapeFault(document) {
   if (document === null || typeof document !== 'object') return 'not an object';
   if (document.counts === null || typeof document.counts !== 'object') return 'no counts';
   if (document.since === null || typeof document.since !== 'object') return 'no start times';
+  const counted = document.countedAt;
+  if (counted !== undefined && (counted === null || typeof counted !== 'object')) return 'no counted times';
   return null;
 }
 
-// The fault of one probe entry, or null: a whole count, and a start time when the count is above 0.
+// The time of the last counted failure of a probe: its countedAt, or checkedAt when the state has no
+// countedAt at all, because before priitkustala/ai-news#267 every check counted, the last one too.
+function lastCountedAt(state, probe) {
+  return state.countedAt === undefined ? state.checkedAt : state.countedAt[probe];
+}
+
+// The fault of one probe entry, or null: a whole count, and a start time and a counted time when the
+// count is above 0.
 function probeEntryFault(document, probe) {
   const count = document.counts[probe];
   if (!Number.isInteger(count) || count < 0) return `count of ${probe} not a whole number`;
   if (count > 0 && !TIME.test(String(document.since[probe]))) return `start time of ${probe} missing`;
+  if (count > 0 && !TIME.test(String(lastCountedAt(document, probe)))) return `counted time of ${probe} missing`;
   return null;
 }
 
@@ -159,17 +174,32 @@ export function readPrevious(folder) {
   return { state: document, note: 'previous state read' };
 }
 
-// The new state: a count one higher on a failed check and 0 on a passed one; the start time of a run
-// of failures is kept from the previous state and set to this check's time on its first failure.
+// The new entry of one probe: a pass gives count 0 and no times; the first failure counts 1, with
+// this check's time as its start time and counted time; a failure less than 50 minutes after the last
+// counted one leaves count, start time and counted time as they were; a later one counts 1 more,
+// keeps the start time and takes this check's time as its counted time.
+function nextEntry(previous, probe, failed, now) {
+  if (!failed) return { count: 0, since: null, countedAt: null };
+  const count = previous.counts[probe];
+  if (count === 0) return { count: 1, since: now, countedAt: now };
+  const countedAt = lastCountedAt(previous, probe);
+  if (Date.parse(now) - Date.parse(countedAt) < COUNT_GAP_MS) return { count, since: previous.since[probe], countedAt };
+  return { count: count + 1, since: previous.since[probe], countedAt: now };
+}
+
+// The new state: the entry of each probe by nextEntry (count, start time and counted time), and this
+// check's time as checkedAt.
 export function nextState(previous, outcomes, now) {
   const counts = {};
   const since = {};
+  const countedAt = {};
   for (const probe of PROBES) {
-    const failed = !outcomes[probe].pass;
-    counts[probe] = failed ? previous.counts[probe] + 1 : 0;
-    since[probe] = failed ? (previous.counts[probe] > 0 ? previous.since[probe] : now) : null;
+    const entry = nextEntry(previous, probe, !outcomes[probe].pass, now);
+    counts[probe] = entry.count;
+    since[probe] = entry.since;
+    countedAt[probe] = entry.countedAt;
   }
-  return { checkedAt: now, counts, since };
+  return { checkedAt: now, counts, since, countedAt };
 }
 
 // The open reports as gh issue list --json number,title prints them; refused when not that list.
