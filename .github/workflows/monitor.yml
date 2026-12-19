@@ -5,8 +5,9 @@
 # plain issue labelled agent-discovered (monitor/alert.mjs fills it; no model runs here). At most one open report per
 # rule. It detects and reports only: a person executes any mitigation, and nothing is rolled back, redeployed or
 # written to the hosted data by this workflow. The probes only read; the only write is gh issue create in this
-# repository. The ingestion probe's window is 13 hours: the three daily ingestion starts of ai-news-backend
-# (04:17, 10:17 and 16:17 UTC) leave a longest gap of 12 hours, plus one hour for the run.
+# repository. The ingestion probe's window is 18 hours (priitkustala/ai-news#276): the three daily ingestion starts
+# of ai-news-backend (04:17, 10:17 and 16:17 UTC) leave a planned longest gap of 12 hours, GitHub starts those
+# scheduled runs late, and the longest healthy gap since 2026-11-17 was 17.1 hours.
 # This repository is public and its logs are readable by anyone: the inputs reach the steps only through env, and no
 # step prints an env value, a header value or a response body. The owner sets the secrets and the variable.
 # A manual start (workflow_dispatch) can point the probes at another data or site address, for an induced failure;
@@ -90,7 +91,7 @@ jobs:
           MONITOR_DATA_URL: ${{ inputs.data_url || secrets.SMOKE_DATA_URL }}
           MONITOR_SITE_URL: ${{ inputs.site_url || format('https://{0}.web.app', vars.FIREBASE_SITE_ID) }}
           MONITOR_READ_TOKEN: ${{ secrets.MONITOR_READ_TOKEN }}
-          MONITOR_WINDOW_HOURS: '13'
+          MONITOR_WINDOW_HOURS: '18'
           MONITOR_GITHUB_TOKEN: ${{ github.token }}
         run: |
           MONITOR_DATA_URL="${MONITOR_DATA_URL%/}"
