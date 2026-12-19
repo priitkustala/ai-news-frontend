@@ -9,6 +9,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { covers } from '../alert.mjs';
+import { destinationOf, OPERATIONS } from '../intake.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../alert.mjs', import.meta.url));
@@ -505,3 +507,103 @@ test('C8 two starts 20 minutes apart in one outage write one bug: the second sta
       ),
     ),
   ));
+
+// The card of priitkustala/ai-news#275: an ingestion failure whose whole failed log holds the line
+// database is behind the code. Each test below runs the real alert.mjs at a fixed time on the
+// results of a failed ingestion run and one of three context folders.
+const SCHEMA_NOW = '2026-12-19T06:00:00Z';
+const SCHEMA_RESULTS = 'results-ingestion-fail-18h.txt';
+const SCHEMA_CONTEXT = fixture('context-schema-behind');
+const SCHEMA_TITLE = 'Monitor alert mon-ingestion: database behind the code, run deploy database';
+const OWNER_SECTION = [
+  '## Owner action',
+  '',
+  'The log of the failed ingestion run holds the line database is behind the code: a migration of ai-news-backend is not applied to the production database yet.',
+  '',
+  '1. In the private database repository, run the workflow deploy database on main with Dry run unticked.',
+  '2. When it has passed, start the workflow ingest of ai-news-backend by hand on main with Dry run unticked.',
+  '',
+  '',
+].join('\n');
+
+// The text of a fixture file, asserted present and not empty, so that a test never passes on no data.
+function present(file) {
+  assert.ok(existsSync(file), `fixture missing: ${file}`);
+  const text = readFileSync(file, 'utf8');
+  assert.ok(text.length > 0, `fixture empty: ${file}`);
+  return text;
+}
+
+// The lines of a fixture file that ends with one line feed.
+function linesOf(text) {
+  assert.ok(text.endsWith('\n'), 'fixture does not end with a line feed');
+  return text.slice(0, -1).split('\n');
+}
+
+test('S1 a whole failed log holding database is behind the code gives the title of the deploy step and Owner action first, then the eight headings in order', () =>
+  withOut(async (out) => {
+    present(fixture(SCHEMA_RESULTS));
+    assert.ok(present(join(SCHEMA_CONTEXT, 'ingestion-log-full.txt')).includes('database is behind the code'));
+    const result = await runAlert({ results: SCHEMA_RESULTS, context: SCHEMA_CONTEXT, out, now: SCHEMA_NOW });
+    assert.equal(result.title, SCHEMA_TITLE);
+    assert.ok(result.body !== null, 'no report body');
+    assert.ok(result.body.startsWith(OWNER_SECTION), result.body);
+    assert.ok(result.body.startsWith('## Degradation\n', OWNER_SECTION.length), result.body);
+    const positions = HEADINGS.map((heading) => result.body.indexOf(`${heading}\n`));
+    positions.forEach((position, index) => assert.ok(position >= OWNER_SECTION.length, `no heading ${HEADINGS[index]} after Owner action`));
+    assert.deepEqual(positions, [...positions].sort((a, b) => a - b), 'headings out of order');
+  }));
+
+test('S2 the line above the last 40 lines of the failed log still names the cause: the kept log end lacks it and the title names the deploy step', () =>
+  withOut(async (out) => {
+    const full = linesOf(present(join(SCHEMA_CONTEXT, 'ingestion-log-full.txt')));
+    assert.ok(full.length > 40, `the whole log has ${full.length} lines`);
+    const at = full.findIndex((line) => line.includes('database is behind the code'));
+    assert.ok(at >= 0, 'the whole log holds no line database is behind the code');
+    assert.ok(at < full.length - 40, `the line is at index ${at}, inside the last 40 lines`);
+    const end = present(join(SCHEMA_CONTEXT, 'ingestion-log.txt'));
+    assert.equal(end, `${full.slice(-40).join('\n')}\n`);
+    assert.ok(!end.includes('database is behind the code'));
+    const result = await runAlert({ results: SCHEMA_RESULTS, context: SCHEMA_CONTEXT, out, now: SCHEMA_NOW });
+    assert.equal(result.title, SCHEMA_TITLE);
+  }));
+
+test('S3 an ingestion failure with no whole log writes the card of today: title and body equal the golden made from the base code', () =>
+  withOut(async (out) => {
+    const golden = present(fixture('report-ingestion-fail.md'));
+    present(fixture(SCHEMA_RESULTS));
+    present(join(fixture('context'), 'ingestion-log.txt'));
+    assert.ok(!existsSync(join(fixture('context'), 'ingestion-log-full.txt')), 'the folder context holds a whole log');
+    const result = await runAlert({ results: SCHEMA_RESULTS, out, now: SCHEMA_NOW });
+    assert.equal(result.title, 'Monitor alert mon-ingestion');
+    assert.equal(result.body, golden);
+  }));
+
+test('S4 an ingestion failure whose whole log lacks the line writes the card of today: title and body equal the golden made from the base code', () =>
+  withOut(async (out) => {
+    const golden = present(fixture('report-ingestion-fail.md'));
+    const context = fixture('context-ingestion-other');
+    present(fixture(SCHEMA_RESULTS));
+    assert.ok(!present(join(context, 'ingestion-log-full.txt')).includes('database is behind the code'));
+    const result = await runAlert({ results: SCHEMA_RESULTS, context, out, now: SCHEMA_NOW });
+    assert.equal(result.title, 'Monitor alert mon-ingestion');
+    assert.equal(result.body, golden);
+  }));
+
+test('S5 an open card of the new title covers mon-ingestion: no second report is written', () =>
+  withOut(async (out) => {
+    assert.equal(covers(SCHEMA_TITLE, 'mon-ingestion'), true);
+    const open = fixture('open-ingestion-schema-behind.json');
+    assert.deepEqual(JSON.parse(present(open)).map((issue) => issue.title), [SCHEMA_TITLE]);
+    present(join(SCHEMA_CONTEXT, 'ingestion-log-full.txt'));
+    const result = await runAlert({ results: SCHEMA_RESULTS, open, context: SCHEMA_CONTEXT, out, now: SCHEMA_NOW });
+    assert.ok(
+      result.line.startsWith('fired: mon-ingestion; report written: no; bug written: no; covered by an open report: mon-ingestion;'),
+      result.line,
+    );
+    assert.equal(result.title, null);
+  }));
+
+test('S6 the intake puts a card of the new title on the Operations board: it is an alert report', () => {
+  assert.equal(destinationOf({ onBoard: false, labels: ['agent-discovered'], title: SCHEMA_TITLE, body: '' }), OPERATIONS);
+});

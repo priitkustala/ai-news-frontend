@@ -5,7 +5,9 @@
 // monitor/alert-rules.json whose for value is reached; writes the new state; and, when a fired rule
 // has no open report, writes one triage report (a title file and a body file) that the workflow opens
 // as an issue. A fired outage rule (outage yes) with no open report gets the bug of monitor/bug.mjs
-// instead of the report (priitkustala/ai-news-frontend#59). It reads its input files and writes into
+// instead of the report (priitkustala/ai-news-frontend#59). A report of the ingestion rule whose whole
+// failed log holds the line database is behind the code gets a longer title and a first section Owner
+// action naming the deploy step (priitkustala/ai-news#275). It reads its input files and writes into
 // the out folder only; it sends no request. It prints one line naming the fired rules and whether a
 // report and a bug were written, never a value of an input, because the logs of this public
 // repository are readable by anyone.
@@ -29,6 +31,10 @@ export const TITLE_FILE = 'report-title.txt';
 export const BODY_FILE = 'report-body.md';
 export const INGESTION_LOG_FILE = 'ingestion-log.txt';
 export const CHANGES_FILE = 'changes.txt';
+// The whole log of the failed ingestion run, and the line of the ingest that stops it because a
+// migration is not applied yet (priitkustala/ai-news#275).
+export const INGESTION_FULL_LOG_FILE = 'ingestion-log-full.txt';
+export const SCHEMA_BEHIND = 'database is behind the code';
 
 const PROBE_LINE = /^(\S+) (PASS|FAIL) (.*)$/;
 const INPUT_LINE = /^input MONITOR_[A-Z_]+ (missing|invalid)$/;
@@ -294,6 +300,34 @@ export function reportBody({ rules, state, parsed, outcomes, contextFolder }) {
   ].join('\n');
 }
 
+// The first section of a report whose ingestion log holds SCHEMA_BEHIND: the two steps of the owner.
+const OWNER_ACTION = [
+  '## Owner action',
+  '',
+  'The log of the failed ingestion run holds the line database is behind the code: a migration of ai-news-backend is not applied to the production database yet.',
+  '',
+  '1. In the private database repository, run the workflow deploy database on main with Dry run unticked.',
+  '2. When it has passed, start the workflow ingest of ai-news-backend by hand on main with Dry run unticked.',
+  '',
+];
+
+// The title and body of a report, extended when one of its rules is of the ingestion probe and the
+// whole failed log holds SCHEMA_BEHIND (priitkustala/ai-news#275): the title then names the cause and
+// the step, and the section Owner action comes before the body. Else both stay as they are.
+export function schemaBehindReport({ rules, contextFolder, title, body }) {
+  if (!rules.some((rule) => rule.probe === 'ingestion')) return { title, body };
+  let lines;
+  try {
+    lines = readFileSync(join(contextFolder, INGESTION_FULL_LOG_FILE), 'utf8').split('\n');
+  } catch {
+    // A missing or unreadable whole log counts as no line found by design: the report stays as it
+    // was before priitkustala/ai-news#275, and its section Ingestion log end names the log's state.
+    return { title, body };
+  }
+  if (!lines.some((line) => line.includes(SCHEMA_BEHIND))) return { title, body };
+  return { title: `${title}: database behind the code, run deploy database`, body: [...OWNER_ACTION, body].join('\n') };
+}
+
 function uidsOf(rules) {
   return rules.length > 0 ? rules.map((rule) => rule.uid).join(' ') : 'none';
 }
@@ -319,8 +353,14 @@ function run(argv, now) {
   mkdirSync(args.out, { recursive: true });
   writeFileSync(join(args.out, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
   if (reported.length > 0) {
-    writeFileSync(join(args.out, TITLE_FILE), `Monitor alert ${uidsOf(reported)}\n`);
-    writeFileSync(join(args.out, BODY_FILE), reportBody({ rules: reported, state, parsed, outcomes, contextFolder: args.context }));
+    const report = schemaBehindReport({
+      rules: reported,
+      contextFolder: args.context,
+      title: `Monitor alert ${uidsOf(reported)}`,
+      body: reportBody({ rules: reported, state, parsed, outcomes, contextFolder: args.context }),
+    });
+    writeFileSync(join(args.out, TITLE_FILE), `${report.title}\n`);
+    writeFileSync(join(args.out, BODY_FILE), report.body);
   }
   if (outages.length > 0) {
     writeBug(args.out, { rules: outages, allRules: rules, state, outcomes, coverOf, contextFolder: args.context, previousFolder: args.previous });
