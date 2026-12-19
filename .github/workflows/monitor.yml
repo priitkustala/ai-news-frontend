@@ -102,8 +102,9 @@ jobs:
           cat monitor-out/results.txt
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
-      # The context of a report: the end of the failed ingestion run's log, and the three newest commits of both
-      # repositories (short sha, date and first message line).
+      # The context of a report: the whole log of the failed ingestion run, in which monitor/alert.mjs looks for the
+      # line database is behind the code (priitkustala/ai-news#275), its last 40 lines, and the three newest commits
+      # of both repositories (short sha, date and first message line). The whole log stays in the runner.
       - name: Gather the context
         env:
           GH_TOKEN: ${{ github.token }}
@@ -112,7 +113,9 @@ jobs:
           echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > monitor-context/run-url.txt
           line=$(grep '^ingestion ' monitor-out/results.txt || true)
           if [[ "$line" =~ ^ingestion\ (PASS|FAIL)\ run\ ([0-9]+)\ ([a-z_]+)\  ]] && [ "${BASH_REMATCH[3]}" != success ]; then
-            if ! gh run view "${BASH_REMATCH[2]}" --repo priitkustala/ai-news-backend --log-failed | tail -n 40 > monitor-context/ingestion-log.txt; then
+            if gh run view "${BASH_REMATCH[2]}" --repo priitkustala/ai-news-backend --log-failed > monitor-context/ingestion-log-full.txt; then
+              tail -n 40 monitor-context/ingestion-log-full.txt > monitor-context/ingestion-log.txt
+            else
               echo "not available: the log of run ${BASH_REMATCH[2]} could not be read" > monitor-context/ingestion-log.txt
             fi
           else
