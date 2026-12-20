@@ -97,16 +97,25 @@ at a time, the concurrency group `release`):
 
 1. `preview`: builds the app with `AI_NEWS_BUILD_TARGET=hosted` (the build then needs an https
    `SUPABASE_URL` of any host and prints no address; without the variable, or with `local`, the build
-   keeps its local checks) and deploys it to its own preview channel `run-<run number>` (7 days).
+   keeps its local checks) and deploys it to its own preview channel `run-<run number>` (7 days) of a
+   Firebase project used only for previews (repository variables `FIREBASE_PREVIEW_PROJECT_ID` and
+   `FIREBASE_PREVIEW_SITE_ID`, repository secret `FIREBASE_PREVIEW_SERVICE_ACCOUNT`, a deploy credential
+   with no role on the live project, so it cannot change the live site), then keeps the built folder
+   `dist` as the artifact `dist` of the run (7 days).
 2. `smoke`: the smoke workflow of #53 (`smoke.yml`) against the preview address; a red smoke run ends
    the release.
 3. `promote`: runs only on a dispatch, when the owner starts the workflow by hand in Actions; a push
-   stops after `smoke`. It keeps the live release in the channel `previous-live`, then copies that
-   exact preview build to the live site.
+   stops after `smoke`. It runs in the environment `production`, whose environment secret
+   `FIREBASE_SERVICE_ACCOUNT` is the only live deploy credential (priitkustala/ai-news#290;
+   `test/deploy-credential.test.mjs` fails when a job outside `production` reads it). It deploys the
+   artifact `dist`, the files the smoke run tested, to the channel `run-<run number>` of the live site
+   (7 days), keeps the live release in the channel `previous-live`, then copies that build to the live
+   site.
 
 The rollback is the workflow `.github/workflows/rollback.yml`. Only the owner starts it, with
 `gh workflow run rollback.yml --repo priitkustala/ai-news-frontend` (or the Run workflow button of
-rollback on the Actions page), and it runs at once, with no reviewer step. It runs
+rollback on the Actions page), and it runs in the environment `production`, which holds the live
+deploy credential, so any approval that environment asks for applies to it too. It runs
 exactly this command, with the ids from the repository variables:
 
 ```
