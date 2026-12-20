@@ -1,13 +1,16 @@
 # Release path of the client (priitkustala/ai-news#56): every push to main, or a dispatch, builds the
-# app for the hosted project, deploys it to its own Firebase Hosting preview channel run-<run number>,
-# and runs the smoke workflow of #53 against that preview address. A push stops there: promote runs only
-# when the owner starts this workflow by hand in Actions (frontend#63); it keeps the live release in the
-# channel previous-live for rollback.yml, then makes that exact preview build live. One release at a time.
-# This repository is public and its logs are readable by anyone: values reach the steps only through env,
-# the deploy key lives only in the runner's memory filesystem and is removed at the end of each job, and
-# nothing prints a secret. The owner sets the secrets and the variables; no agent dispatches or approves.
-# The variable FIREBASE_WEB_CONFIG, when the owner has set it, switches on Google Analytics in the built
-# client (priitkustala/ai-news#260); without it the build carries no analytics.
+# app for the hosted project, deploys it to its own preview channel run-<run number> of a Firebase project used
+# only for previews, with a deploy credential that has no role on the live project and so cannot change the live
+# site (priitkustala/ai-news#290), keeps the built folder dist as the artifact dist of the run, and runs the
+# smoke workflow of #53 against that preview address. A push stops there: promote runs only when the owner
+# starts this workflow by hand in Actions (frontend#63), in the environment production, whose secret is the only
+# live deploy credential; it deploys the smoke-tested artifact to the channel run-<run number> of the live site,
+# keeps the live release in the channel previous-live for rollback.yml, then makes that build live.
+# One release at a time. This repository is public and its logs are readable by anyone: values reach the steps
+# only through env, each deploy key lives only in the runner's memory filesystem and is removed at the end of
+# each job, and nothing prints a secret. The owner sets the secrets and the variables; no agent dispatches or
+# approves. The variable FIREBASE_WEB_CONFIG, when the owner has set it, switches on Google Analytics in the
+# built client (priitkustala/ai-news#260); without it the build carries no analytics.
 name: release
 
 on:
@@ -56,16 +59,16 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Write the deploy key into memory
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PREVIEW_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_PREVIEW_SERVICE_ACCOUNT }}
         run: |
           umask 077
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > /dev/shm/ai-news-release-key.json
+          printf '%s' "$FIREBASE_PREVIEW_SERVICE_ACCOUNT" > /dev/shm/ai-news-release-key.json
       - name: Deploy to the preview channel
         id: deploy
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /dev/shm/ai-news-release-key.json
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_SITE_ID: ${{ vars.FIREBASE_SITE_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID }}
+          FIREBASE_SITE_ID: ${{ vars.FIREBASE_PREVIEW_SITE_ID }}
         run: |
           result="$RUNNER_TEMP/channel-deploy.json"
           if ! release/node_modules/.bin/firebase hosting:channel:deploy "run-$GITHUB_RUN_NUMBER" \
@@ -83,6 +86,13 @@ jobs:
           ' "$result")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the tested build for promote
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
       - name: Remove the deploy key
         if: always()
         run: rm -f /dev/shm/ai-news-release-key.json
@@ -138,6 +148,11 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Get the tested build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
       - name: Install the pinned Firebase CLI
         working-directory: release
         run: npm ci --ignore-scripts
@@ -147,6 +162,27 @@ jobs:
         run: |
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > /dev/shm/ai-news-release-key.json
+      - name: Deploy the tested build to the channel of this run
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: /dev/shm/ai-news-release-key.json
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_SITE_ID: ${{ vars.FIREBASE_SITE_ID }}
+        run: |
+          result="$RUNNER_TEMP/channel-deploy.json"
+          if ! release/node_modules/.bin/firebase hosting:channel:deploy "run-$GITHUB_RUN_NUMBER" \
+            --expires 7d --no-authorized-domains --project "$FIREBASE_PROJECT_ID" --json > "$result"; then
+            node -e 'try { console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).error) } catch { console.log("no JSON result") }' "$result"
+            exit 1
+          fi
+          url=$(node -e '
+            const out = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const sites = Object.values(out.result ?? {});
+            if (out.status !== "success" || sites.length !== 1) throw new Error("expected one deployed site");
+            if (sites[0].site !== process.env.FIREBASE_SITE_ID) throw new Error("the deployed site is not FIREBASE_SITE_ID");
+            if (!/^https:\/\/\S+$/.test(sites[0].url ?? "")) throw new Error("the channel has no https address");
+            console.log(sites[0].url);
+          ' "$result")
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the live release in previous-live
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /dev/shm/ai-news-release-key.json
