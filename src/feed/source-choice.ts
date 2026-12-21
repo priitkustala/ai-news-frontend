@@ -11,57 +11,49 @@ const KEY = 'ai-news-sources-off';
 // The page's choice, read from storage once, on the first use.
 let current: Set<string> | null = null;
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+// The one guard of this module's storage calls: a refused read or write, or a kept value the reader
+// refuses, logs its cause with its message, shows no error and gives fallback.
+function guarded<T>(what: string, work: () => T, fallback: T): T {
+  try {
+    return work();
+  } catch (error) {
+    console.error(`source choice ${what}:`, error instanceof Error ? error.message : String(error));
+    return fallback;
+  }
 }
 
-// The kept value as a set of names. A value that is not an array of strings is refused, its cause
-// logged, and reads as no source off, so that the feed shows every source.
-function parse(text: string): Set<string> {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    console.error(`source choice refused: ${KEY} is not JSON:`, message(error));
-    return new Set();
-  }
+// The kept text as a set of names: no text is no source off; a text that is not a JSON array of
+// strings is refused with an error that names the key.
+function sourceNames(text: string | null): Set<string> {
+  if (text === null) return new Set();
+  const value: unknown = JSON.parse(text);
   if (!Array.isArray(value) || !value.every((name) => typeof name === 'string')) {
-    console.error(`source choice refused: ${KEY} is not an array of source names`);
-    return new Set();
+    throw new Error(`${KEY} is not an array of source names`);
   }
   return new Set(value);
 }
 
-function load(): Set<string> {
-  let text: string | null;
-  try {
-    text = localStorage.getItem(KEY);
-  } catch (error) {
-    console.error('source choice could not be read:', message(error));
-    return new Set();
-  }
-  return text === null ? new Set() : parse(text);
+// The page's choice: read from storage the first time, kept for the page. A refused read or value
+// reads as no source off, so that the feed shows every source.
+function choice(): Set<string> {
+  current ??= guarded('could not be read', () => sourceNames(localStorage.getItem(KEY)), new Set<string>());
+  return current;
 }
 
-// The switched-off source names of the page: read from storage the first time, kept for the page.
+// The switched-off source names of the page, as a copy the caller may change.
 export function readSourcesOff(): Set<string> {
-  current ??= load();
-  return new Set(current);
+  return new Set(choice());
 }
 
-// Sets the switched-off source names for the page and keeps them on the phone. A refused or full
-// storage logs its cause and shows no error; the choice stays for the open page.
+// Sets the switched-off source names for the page and keeps them on the phone; the choice stays for
+// the open page when the storage refuses it.
 export function writeSourcesOff(off: ReadonlySet<string>): void {
   current = new Set(off);
-  try {
-    localStorage.setItem(KEY, JSON.stringify([...current].sort()));
-  } catch (error) {
-    console.error('source choice could not be kept:', message(error));
-  }
+  const text = JSON.stringify([...current].sort());
+  guarded('could not be kept', () => localStorage.setItem(KEY, text), undefined);
 }
 
 // Whether the source of this name is switched off.
 export function isSourceOff(sourceName: string): boolean {
-  current ??= load();
-  return current.has(sourceName);
+  return choice().has(sourceName);
 }

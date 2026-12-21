@@ -78,14 +78,11 @@ export const CATEGORY_TEXT: Record<string, string> = {
 
 export const EXTERNAL = 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5';
 
-// Only an http or https address becomes a link; anything else is no link at all.
+// Only an http or https address becomes a link; anything else, an address that does not parse
+// included, is no link at all.
 export function webAddress(address: string): URL | null {
-  try {
-    const url = new URL(address);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
-  } catch {
-    return null;
-  }
+  const url = URL.canParse(address) ? new URL(address) : null;
+  return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url : null;
 }
 
 // A source of kind page gives a day and no time, so its items show the publication day only (artboard
