@@ -8,7 +8,9 @@ import { test, expect } from '../../support/session';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
-import { MIT_NEWS, manifestStories, settledTitles, shownTitles, switchOff } from '../../support/source-filter';
+import {
+  MIT_NEWS, expectShownTitles, manifestStories, settledTitles, shownTitles, switchOff, titlesOf,
+} from '../../support/source-filter';
 
 type EditionStory = { title: string; source_name: string };
 
@@ -42,14 +44,21 @@ test(
     expect(edition.map((story) => story.source_name), `the edition holds a story of ${MIT_NEWS}`).toContain(MIT_NEWS);
     expect(edition.some((story) => story.source_name !== MIT_NEWS), 'and of another source').toBe(true);
     await page.goto('/');
-    await settledTitles(page, stories.map((story) => story.title), 'prerequisite (45, the feed)');
+    const mitNews = titlesOf(stories, MIT_NEWS);
+    const before = await settledTitles(page, stories.map((story) => story.title), 'prerequisite (45, the feed)');
+    const retained = before.filter((title) => !mitNews.includes(title));
+    expect(retained.length, 'stories of other sources are in the feed').toBeGreaterThan(0);
     const item = await itemWithTitle(page, marked!.title, 'prerequisite (51): the story to bookmark');
     const control = item.getByTestId('feed-item-bookmark');
     await expect(control, 'prerequisite (51): the bookmark control').toHaveAttribute('aria-pressed', 'false');
     await control.tap();
     await expect(control).toHaveAttribute('aria-pressed', 'true');
     await switchOff(page, MIT_NEWS, 'Given');
-    await expect.poll(async () => (await shownTitles(page)).includes(marked!.title), { message: 'Given: the bookmarked story is out of the feed' }).toBe(false);
+    // the feed shows exactly the stories of the other sources (a non-empty set) before the absence is read
+    await expectShownTitles(page, retained, `Given: every story but those of ${MIT_NEWS}`);
+    const shownOff = await shownTitles(page);
+    expect(shownOff.length, 'Given: the feed shows stories').toBeGreaterThan(0);
+    expect(shownOff, 'Given: the bookmarked story is out of the feed').not.toContain(marked!.title);
 
     // When: they open the Bookmarks tab
     await expect(page.getByTestId('nav-bookmarks'), 'prerequisite (51): the Bookmarks tab').toBeVisible();
