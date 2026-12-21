@@ -12,7 +12,9 @@
 // priitkustala/ai-news#210: the opening of the story page text, the digest or else the feed's own
 // summary, never more than half of it), the image slot (S-09, ./image.ts: the picture or the owned placeholder by the source's
 // image policy), then the link to the original. The title opens the item in the article view
-// (priitkustala/ai-news-frontend#1, src/article). A successful first read is kept on the device
+// (priitkustala/ai-news-frontend#1, src/article). The Sources list (priitkustala/ai-news#299,
+// ./source-filter.ts) leaves the stories of the switched-off sources out when the rows are drawn, online
+// and from the kept copy alike; what is read and kept does not change. A successful first read is kept on the device
 // (priitkustala/ai-news-frontend#4, S-19, src/offline); when the first read fails, the kept copy is
 // drawn as a first read draws it, with the Offline banner (artboard 06) or the Error state and its
 // Retry (artboard 05) between last-updated and the filter. Every stored text is set as a text
@@ -26,6 +28,7 @@ import { bookmarkControl } from '../bookmarks/control.js';
 import { el, icon } from '../dom.js';
 import { cardText } from './card-text.js';
 import { categoryFilter } from './categories.js';
+import { shownRows, sourceFilter } from './source-filter.js';
 import { shownDate, shownDay, shownTime } from './format.js';
 import { imageSlot } from './image.js';
 import { announce } from '../status.js';
@@ -265,16 +268,23 @@ export function feedScreen(client: SupabaseClient, open: OpenArticle, push: HTML
   const screen = el('div', { class: 'flex flex-1 flex-col' }, ...(push ? [push] : []), list);
   let names = new Map<string, string>();
   let latest = 0;
-  // The last-updated element, the filter and the Offline banner or Error state now drawn.
+  // The last-updated element, the filters and the Offline banner or Error state now drawn.
   let drawn: HTMLElement[] = [];
-  // The rows of a selection (categoryName null for All), or the Empty state when there are none.
+  // The selection now drawn, null while a category read is open; a change of the source choice draws it again.
+  let selection: { rows: FeedRow[]; categoryName: string | null } | null = null;
+  // The rows of a selection (categoryName null for All) whose sources are on, or the Empty state when there are none.
   const show = (rows: FeedRow[], categoryName: string | null) => {
+    selection = { rows, categoryName };
+    const kept = shownRows(rows);
     list.removeAttribute('aria-busy');
-    if (rows.length === 0) {
+    if (kept.length === 0) {
       list.replaceChildren(emptyState(categoryName));
       return;
     }
-    list.replaceChildren(...rows.map((row) => feedItem(row, names.get(row.category) ?? row.category, open, !guest)));
+    list.replaceChildren(...kept.map((row) => feedItem(row, names.get(row.category) ?? row.category, open, !guest)));
+  };
+  const redraw = () => {
+    if (selection) show(selection.rows, selection.categoryName);
   };
   const failed = () => {
     list.removeAttribute('aria-busy');
@@ -282,6 +292,7 @@ export function feedScreen(client: SupabaseClient, open: OpenArticle, push: HTML
   };
   const select = (category: string | null, name: string) => {
     const request = ++latest;
+    selection = null;
     list.setAttribute('aria-busy', 'true');
     list.replaceChildren(loadingState(category === null ? 'Loading headlines…' : `Loading ${name}…`));
     readFeed(client, category).then(
@@ -295,15 +306,17 @@ export function feedScreen(client: SupabaseClient, open: OpenArticle, push: HTML
   };
   // Draws a first read, fresh or kept, with the banner or Error state (state) after last-updated.
   // last-updated goes first and the filter next to the list it narrows, so push stays between
-  // them whatever it has become meanwhile (removed, or replaced by the refused note).
+  // them whatever it has become meanwhile (removed, or replaced by the refused note). The Sources list
+  // lists the sources of the first read's rows and stands under the category row.
   const draw = ({ rows, categories, run }: FeedCopy, state: HTMLElement | null) => {
     for (const node of drawn) node.remove();
     names = new Map(categories.map((category) => [category.id, category.name]));
     const updated = lastUpdated(run, Date.now());
-    const filter = categoryFilter(categories, select);
+    const sources = sourceFilter(rows, redraw);
+    const filter = categoryFilter(categories, select, sources.button);
     screen.prepend(updated, ...(state ? [state] : []));
-    list.before(filter);
-    drawn = [updated, filter, ...(state ? [state] : [])];
+    list.before(filter, sources.panel);
+    drawn = [updated, filter, sources.panel, ...(state ? [state] : [])];
     show(rows, null);
   };
   const retry = retryButton();
