@@ -22,10 +22,8 @@ function control(back: () => void): HTMLElement {
   return button;
 }
 
-// A failed read: one line with its message, logged with its cause.
-function readFailure(error: unknown): HTMLElement {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error('editor read failed', message);
+// A failed read: one line with its message (./data.ts logs it).
+function readFailure(message: string): HTMLElement {
   return el('p', { role: 'alert', class: 'editor-error', 'data-testid': 'editor-read-error' }, `The editions could not be read (${message}). Reload the page to try again.`);
 }
 
@@ -43,12 +41,9 @@ export function editorScreen(client: SupabaseClient): HTMLElement {
   async function view(heading: HTMLElement, dates: string[], draw: (editions: EditorEdition[], now: number) => HTMLElement): Promise<void> {
     const asked = ++generation;
     screen.replaceChildren(heading, loading());
-    try {
-      const editions = await readEditions(client, dates);
-      if (asked === generation) screen.replaceChildren(heading, draw(editions, Date.now()));
-    } catch (error) {
-      if (asked === generation) screen.replaceChildren(heading, readFailure(error));
-    }
+    const read = await readEditions(client, dates);
+    if (asked !== generation) return;
+    screen.replaceChildren(heading, read.ok ? draw(read.editions, Date.now()) : readFailure(read.message));
   }
 
   function showDays(): void {

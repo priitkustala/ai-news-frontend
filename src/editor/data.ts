@@ -2,7 +2,7 @@
 // dates of the day list, and the owner's changes of a draft, all through the client src/app.ts passes in, so every
 // write goes out as the signed-in owner's session over the data interface (the policies and calls of DDB-1, migration
 // 0025 of ai-news-backend). Every row passes one schema that refuses a missing column by its name (code-quality
-// rule 1), and every refusal comes back with the server's own message (rule 3).
+// rule 1), and every read and change returns its outcome, a refusal with the server's own message (rule 3).
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 
 export interface EditorStory {
@@ -40,71 +40,78 @@ const NOTHING_CHANGED = 'Nothing was changed: only a draft can be changed, and o
 
 const STORY_COLUMNS = 'id,edition_id,position,title,category,what_happened,why_it_matters,your_move,source_name,original_url';
 
-function record(row: unknown, relation: string): Record<string, unknown> {
-  if (typeof row !== 'object' || row === null) throw new Error(`${relation} row is not an object`);
-  return row as Record<string, unknown>;
+// The kinds of column the two schemas below check.
+type Kind = 'text' | 'number' | 'lines' | 'status';
+
+const FITS: Record<Kind, (value: unknown) => boolean> = {
+  text: (value) => typeof value === 'string',
+  number: (value) => typeof value === 'number',
+  lines: (value) => Array.isArray(value) && value.every((line) => typeof line === 'string'),
+  status: (value) => value === 'draft' || value === 'approved',
+};
+
+// The one schema of an editions row and of an edition_stories row: every column the editor draws is required.
+const EDITION_SCHEMA: Record<string, Kind> = { id: 'text', edition_date: 'text', status: 'status', ticker_lines: 'lines' };
+const STORY_SCHEMA: Record<string, Kind> = {
+  id: 'text',
+  edition_id: 'text',
+  position: 'number',
+  title: 'text',
+  category: 'text',
+  what_happened: 'text',
+  why_it_matters: 'text',
+  your_move: 'text',
+  source_name: 'text',
+  original_url: 'text',
+};
+
+// The first column of the schema a row lacks or holds in another form, or null when the row fits.
+function misfit(row: unknown, schema: Record<string, Kind>): string | null {
+  if (typeof row !== 'object' || row === null) return 'any column';
+  const fields = row as Record<string, unknown>;
+  const column = Object.entries(schema).find(([name, kind]) => !FITS[kind](fields[name]));
+  return column ? column[0] : null;
 }
 
-function text(row: Record<string, unknown>, relation: string, column: string): string {
-  const value = row[column];
-  if (typeof value !== 'string') throw new Error(`${relation} row without ${column}`);
-  return value;
+// The outcome of a read: the editions, or the message of a refused read or of a row that breaks its schema (rule 1,
+// named by its column), returned as the changes below return theirs.
+export type Read = { ok: true; editions: EditorEdition[] } | { ok: false; message: string };
+
+function unread(message: string): Read {
+  console.error('editor read failed', message);
+  return { ok: false, message };
 }
 
-function status(row: Record<string, unknown>): EditionStatus {
-  const value = row.status;
-  if (value !== 'draft' && value !== 'approved') throw new Error('editions row without status draft or approved');
-  return value;
+// The rows of a read that fit the schema, or the message of the first row that does not.
+function fitting(rows: unknown[], relation: string, schema: Record<string, Kind>): Record<string, unknown>[] | string {
+  const broken = rows.map((row) => misfit(row, schema)).find((column) => column !== null);
+  return broken ? `${relation} row without ${broken}` : (rows as Record<string, unknown>[]);
 }
 
-function lines(row: Record<string, unknown>): string[] {
-  const value = row.ticker_lines;
-  if (!Array.isArray(value) || !value.every((line) => typeof line === 'string')) throw new Error('editions row without ticker_lines');
-  return value as string[];
+function toEdition(row: Record<string, unknown>): EditorEdition {
+  return { id: row.id as string, date: row.edition_date as string, status: row.status as EditionStatus, ticker: row.ticker_lines as string[], stories: [] };
 }
 
-// The one schema of an edition_stories row, with the edition it belongs to.
-function parseStory(row: unknown): EditorStory & { edition_id: string } {
-  const fields = record(row, 'edition_stories');
-  if (typeof fields.position !== 'number') throw new Error('edition_stories row without position');
-  const column = (name: string) => text(fields, 'edition_stories', name);
-  return {
-    id: column('id'),
-    edition_id: column('edition_id'),
-    position: fields.position,
-    title: column('title'),
-    category: column('category'),
-    what_happened: column('what_happened'),
-    why_it_matters: column('why_it_matters'),
-    your_move: column('your_move'),
-    source_name: column('source_name'),
-    original_url: column('original_url'),
-  };
-}
-
-// The one schema of an editions row; its stories are added by readEditions.
-function parseEdition(row: unknown): EditorEdition {
-  const fields = record(row, 'editions');
-  return { id: text(fields, 'editions', 'id'), date: text(fields, 'editions', 'edition_date'), status: status(fields), ticker: lines(fields), stories: [] };
-}
-
-function failed(what: string, cause: PostgrestError): Error {
-  return new Error(`${what}: ${cause.message}`, { cause });
+// The stories of the rows put into their editions, in the position order of the read.
+function attach(editions: EditorEdition[], rows: Record<string, unknown>[]): EditorEdition[] {
+  for (const { edition_id, ...story } of rows) editions.find((edition) => edition.id === edition_id)?.stories.push(story as unknown as EditorStory);
+  return editions;
 }
 
 // The editions of the dates, each with its stories in position order. Neither read is retried (supabase-js retries a
-// failed GET for about 7 seconds), so that a failure shows at once; a failure throws with its cause.
-export async function readEditions(client: SupabaseClient, dates: string[]): Promise<EditorEdition[]> {
+// failed GET for about 7 seconds), so that a failure shows at once.
+export async function readEditions(client: SupabaseClient, dates: string[]): Promise<Read> {
   const editions = await client.from('editions').select('id,edition_date,status,ticker_lines').in('edition_date', dates).retry(false);
-  if (editions.error) throw failed('the editions could not be read', editions.error);
-  const parsed = (editions.data as unknown[]).map(parseEdition);
-  if (parsed.length === 0) return parsed;
+  if (editions.error) return unread(`the editions could not be read: ${editions.error.message}`);
+  const rows = fitting(editions.data as unknown[], 'editions', EDITION_SCHEMA);
+  if (typeof rows === 'string') return unread(rows);
+  if (rows.length === 0) return { ok: true, editions: [] };
+  const parsed = rows.map(toEdition);
   const stories = await client.from('edition_stories').select(STORY_COLUMNS).in('edition_id', parsed.map((edition) => edition.id)).order('position', { ascending: true }).retry(false);
-  if (stories.error) throw failed('the edition stories could not be read', stories.error);
-  for (const { edition_id, ...story } of (stories.data as unknown[]).map(parseStory)) {
-    parsed.find((edition) => edition.id === edition_id)?.stories.push(story);
-  }
-  return parsed;
+  if (stories.error) return unread(`the edition stories could not be read: ${stories.error.message}`);
+  const storyRows = fitting(stories.data as unknown[], 'edition_stories', STORY_SCHEMA);
+  if (typeof storyRows === 'string') return unread(storyRows);
+  return { ok: true, editions: attach(parsed, storyRows) };
 }
 
 // A refusal with the server's message, or the network line for an answer that never came (status 0); the cause of a
