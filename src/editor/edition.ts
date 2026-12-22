@@ -4,11 +4,11 @@
 // call approve_edition; an approved edition is read only, with Back to draft until 07:00 of its date and Published
 // after. A date with no edition shows the empty text of the item (D-1 of the settlement), never an empty editor.
 // A refused save or approval shows the server's message and keeps what was typed; a network failure of a save says
-// so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with the
-// message or, at the network, a line that says the page shows what is stored now.
+// so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with one
+// line that says the page shows what is stored now and never that nothing was changed (failureNote).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
-import { approve, backToDraft, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type StoryText } from './data.js';
+import { approve, backToDraft, NOT_COMPLETED, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, STORED_NOW, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type Failure, type StoryText } from './data.js';
 import { dayState, type DayState } from './days.js';
 
 // What the editor of a date needs: the client, the date, the next date and the instant the states are read at, the
@@ -96,10 +96,17 @@ function afterCall(outcome: Change, ctx: EditionContext, error: HTMLElement): vo
   else show(error, outcome.message);
 }
 
-// The line of a failed reorder or removal: the server's message of a refusal; at the network WRITE_UNREACHED, never
-// that nothing was changed, as earlier writes of a reorder may have reached the store.
-function failureNote(outcome: { message: string; network: boolean }): string {
-  return outcome.network ? WRITE_UNREACHED : outcome.message;
+// The line of a failed reorder or removal by its cause: at the network WRITE_UNREACHED; a refusal, the server's own
+// message followed by STORED_NOW; an update or delete that changed no row, NOT_COMPLETED. Never the message of a
+// single save that says nothing was changed, as earlier writes of a reorder may have reached the store.
+const FAILURE_NOTES: Record<Failure, (message: string) => string> = {
+  network: () => WRITE_UNREACHED,
+  refused: (message) => `${message} ${STORED_NOW}`,
+  'no-row': () => NOT_COMPLETED,
+};
+
+function failureNote(outcome: { message: string; cause: Failure }): string {
+  return FAILURE_NOTES[outcome.cause](outcome.message);
 }
 
 // After a reorder or a removal: done reads the edition again; any failure, a network failure included, reads it again

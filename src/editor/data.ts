@@ -27,11 +27,14 @@ export interface EditorEdition {
   stories: EditorStory[];
 }
 
-// The outcome of a change: done, or refused with the message to show; network tells a failure with no answer from
-// the data service. A single save (a story's texts, the ticker) then keeps the screen with NETWORK_FAILURE; a reorder
-// or a removal, whose earlier writes may have reached the store, reads the edition again with WRITE_UNREACHED instead
-// (edition.ts, afterChange).
-export type Change = { ok: true } | { ok: false; message: string; network: boolean };
+// Why a change failed: no answer from the data service (network), a refusal with the server's own message (refused),
+// or an update or delete the store answered with no row (no-row).
+export type Failure = 'network' | 'refused' | 'no-row';
+
+// The outcome of a change: done, or failed with the message a single save (a story's texts, the ticker) shows and
+// keeps the screen with, and its cause. A reorder or a removal, whose earlier writes may have reached the store,
+// reads the edition again and shows the line of its cause instead (edition.ts, afterChange), never that message.
+export type Change = { ok: true } | { ok: false; message: string; cause: Failure };
 
 // The texts of a story the editor corrects.
 export type StoryText = Pick<EditorStory, 'what_happened' | 'why_it_matters' | 'your_move'>;
@@ -41,7 +44,13 @@ export const NETWORK_FAILURE = 'The data service could not be reached, so nothin
 export const WRITE_UNREACHED = 'The data service could not be reached while the change was saved. The page shows what is stored now.';
 // The line shown in place of the edition when the read after a failed reorder or removal fails too.
 export const ORDER_UNCONFIRMED = 'The order could not be confirmed because the data service could not be reached. Reload the page.';
-// An update the store answered with no row: the policies let the owner change a draft only.
+// The sentence that follows the server's own message of a refused reorder or removal, above what the read after it
+// found stored.
+export const STORED_NOW = 'The page shows what is stored now.';
+// The line of a reorder or a removal that ended on an update or delete the store answered with no row: the policies
+// let the owner change a draft only, and the story may be gone; earlier writes of a reorder may have reached the store.
+export const NOT_COMPLETED = `The change was not completed: a story could not be changed, because only a draft can be changed, and only by the owner, or the story is no longer there. ${STORED_NOW}`;
+// The message of a single save the store answered with no row: the policies let the owner change a draft only.
 const NOTHING_CHANGED = 'Nothing was changed: only a draft can be changed, and only by the owner.';
 
 const STORY_COLUMNS = 'id,edition_id,position,title,category,what_happened,why_it_matters,your_move,source_name,original_url';
@@ -123,15 +132,15 @@ export async function readEditions(client: SupabaseClient, dates: string[]): Pro
 // A refusal with the server's message, or the network line for an answer that never came (status 0); the cause of a
 // network failure is logged, as its message is not shown.
 function refusal(error: PostgrestError, answer: number): Change {
-  if (answer !== 0) return { ok: false, message: error.message, network: false };
+  if (answer !== 0) return { ok: false, message: error.message, cause: 'refused' };
   console.error('editor change failed', error.message);
-  return { ok: false, message: NETWORK_FAILURE, network: true };
+  return { ok: false, message: NETWORK_FAILURE, cause: 'network' };
 }
 
-// The outcome of an update or delete that returns the rows it changed: one row is done, none is refused.
+// The outcome of an update or delete that returns the rows it changed: one row is done, none is a no-row failure.
 function changed(answer: { error: PostgrestError | null; status: number; data: unknown[] | null }): Change {
   if (answer.error) return refusal(answer.error, answer.status);
-  return answer.data && answer.data.length > 0 ? { ok: true } : { ok: false, message: NOTHING_CHANGED, network: false };
+  return answer.data && answer.data.length > 0 ? { ok: true } : { ok: false, message: NOTHING_CHANGED, cause: 'no-row' };
 }
 
 async function updateStory(client: SupabaseClient, id: string, fields: Partial<EditorStory>): Promise<Change> {
@@ -155,8 +164,8 @@ export async function saveTicker(client: SupabaseClient, editionId: string, tick
 
 // Writes the order of the stories given (D-3 of the settlement): every story whose position changes is first parked
 // above the highest position, then given its final one, so the unique key of edition and position is never hit. It
-// stops at the first refusal or network failure, when earlier updates may already be stored; the caller then reads
-// the edition again.
+// stops at the first failure (at the network, a refusal, or an update that changed no row) and returns it, when
+// earlier updates may already be stored; the caller then reads the edition again.
 export async function reorder(client: SupabaseClient, stories: EditorStory[], order: EditorStory[]): Promise<Change> {
   const moved = order.map((story, index) => ({ story, position: index + 1 })).filter(({ story, position }) => story.position !== position);
   const top = Math.max(...stories.map((story) => story.position));
