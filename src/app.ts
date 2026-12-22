@@ -47,11 +47,23 @@ const status = statusRegion();
 document.body.append(status);
 root.classList.add('pb-[75px]', 'md:pb-0');
 
+// The app bar heading's content (priitkustala/ai-news#308, RLG-1): for the title Radarnik the official
+// logo, whose alternative text keeps the heading's accessible name Radarnik, and once the image cannot
+// load, the word Radarnik in its place (the h1 keeps its 22 px bold classes, so the fallback is the
+// heading of today); for any other title the text itself. titleAppBar must use it too, because it
+// rewrites the heading on every tab change.
+function appTitle(title: string): Node | string {
+  if (title !== 'Radarnik') return title;
+  const logo = el('img', { src: '/radarnik/logo.png', alt: 'Radarnik', 'data-testid': 'app-logo', width: '159', height: '28', class: 'block' });
+  logo.addEventListener('error', () => logo.replaceWith('Radarnik'), { once: true });
+  return logo;
+}
+
 function appBar(): HTMLElement {
   return el(
     'header',
     { class: 'px-4 pt-3.5 pb-2' },
-    el('h1', { class: 'text-[22px] font-bold leading-tight', 'data-testid': 'app-name' }, 'Radarnik'),
+    el('h1', { class: 'text-[22px] font-bold leading-tight', 'data-testid': 'app-name' }, appTitle('Radarnik')),
     el('p', { class: 'text-sm text-muted-foreground', 'data-testid': 'app-tagline' }, 'Your 30 second digest for every important AI news'),
   );
 }
@@ -158,7 +170,7 @@ let feedScroll = 0;
 function titleAppBar(title: string, lineShown: boolean): void {
   const heading = root.querySelector('header h1');
   const line = root.querySelector<HTMLElement>('header p');
-  if (heading) heading.textContent = title;
+  if (heading) heading.replaceChildren(appTitle(title));
   if (line) line.hidden = !lineShown;
 }
 

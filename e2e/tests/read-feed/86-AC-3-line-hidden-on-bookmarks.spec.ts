@@ -2,7 +2,7 @@
 // Source: the item criterion AC-3; the owner decision of 2026-11-17 to launch as Radarnik, with the name as text.
 // Given the owner signed in with the seeded owner persona, when the owner taps nav-bookmarks and then nav-feed,
 // then on Bookmarks app-name has the exact text Bookmarks and app-tagline is hidden, and on Feed app-name has
-// the exact text Radarnik and app-tagline is visible.
+// the accessible name Radarnik and app-tagline is visible.
 import { test, expect } from '../../support/session';
 
 test(
@@ -23,8 +23,8 @@ test(
     // When: the owner taps nav-feed
     await page.getByTestId('nav-feed').tap();
 
-    // Then: the heading reads Radarnik and the line is visible
-    await expect(page.getByTestId('app-name'), 'the app name on Feed').toHaveText('Radarnik');
+    // Then: the heading is named Radarnik and the line is visible
+    await expect(page.getByTestId('app-name'), 'the app name on Feed').toHaveAccessibleName('Radarnik');
     await expect(page.getByTestId('app-tagline'), 'the line on Feed').toBeVisible();
   },
 );

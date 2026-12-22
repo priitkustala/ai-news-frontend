@@ -39,7 +39,7 @@ test(
     await expect(page.getByTestId('nav-briefing'), 'first unmet step (214): the visitor tab bar with Briefing').toBeVisible();
     await expect(page.getByTestId('feed-item-bookmark')).toHaveCount(0);
     await expect(page.getByTestId('sign-in-form')).toHaveCount(0);
-    await expect(page.locator('header h1')).toHaveText('Radarnik');
+    await expect(page.locator('header h1')).toHaveAccessibleName('Radarnik');
 
     // When: the visitor opens the seeded item's article view
     await item.getByTestId('feed-item-title').tap();
