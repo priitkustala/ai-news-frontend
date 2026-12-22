@@ -12,7 +12,9 @@
 // control (priitkustala/ai-news-frontend#44, S-21b), and with a tab bar of Feed and Briefing only
 // (priitkustala/ai-news#214, option 1): bookmarks are hidden from visitors until accounts can be created,
 // and the sign-in card opens only at the address /#sign-in, which no screen links to
-// (priitkustala/ai-news-frontend#69, HB-1).
+// (priitkustala/ai-news-frontend#69, HB-1). The owner corrects and approves the Daily debrief on the editor page
+// (priitkustala/ai-news#303, src/editor), at the address /#editor, which no screen links to; it stands in for a
+// signed-in screen while the address is /#editor, and a visitor's screen at that address stays as it is.
 import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
 import { startAnalytics } from './analytics/index.js';
 import { articleScreen } from './article/index.js';
@@ -21,6 +23,7 @@ import { bookmarksPanel } from './bookmarks/index.js';
 import { briefingPanel } from './briefing/index.js';
 import { config } from './config/index.js';
 import { el } from './dom.js';
+import { editorScreen } from './editor/index.js';
 import { feedScreen, type FeedRow } from './feed/index.js';
 import { installHint } from './install/index.js';
 import { markTab, showBookmarks, tabBar, type Tab } from './nav.js';
@@ -126,6 +129,37 @@ function signInCard(): HTMLElement {
     ),
   );
 }
+
+// The editor page (priitkustala/ai-news#303), opened at the address /#editor on a signed-in screen: it stands in for
+// the whole page, as the article view does, with the tab bar hidden, and leaving the address shows the screen behind
+// it again. Without a session the address changes nothing, so a visitor's screen is the same as today (D-4). The
+// editor gets the client, so it reads and writes as the signed-in session.
+let editor: { view: HTMLElement; behind: HTMLElement[] } | null = null;
+
+function openEditor(): void {
+  const behind = (Array.from(root.children) as HTMLElement[]).filter((node) => !node.hidden);
+  for (const node of behind) node.hidden = true;
+  editor = { view: editorScreen(client), behind };
+  root.append(editor.view);
+  window.scrollTo(0, 0);
+}
+
+function closeEditor(): void {
+  if (!editor) return;
+  editor.view.remove();
+  for (const node of editor.behind) node.hidden = false;
+  editor = null;
+}
+
+// Opens or closes the editor page as the address and the session say.
+function showEditor(): void {
+  const wanted = typeof renderedUser === 'string' && location.hash === '#editor';
+  if (wanted && !editor) openEditor();
+  if (!wanted) closeEditor();
+  bar.hidden = editor !== null;
+}
+
+window.addEventListener('hashchange', showEditor);
 
 // The article view stands in for the whole page while it is open, as on artboard 11; the page
 // behind it stays in place, hidden, so going back shows the feed as it was. Opening adds one
@@ -307,7 +341,9 @@ function render(session: Session | null): void {
   if (!session) clearOffline();
   // The bookmarks read goes out before the feed's, so the controls are drawn from it.
   if (session) void refreshBookmarks(client);
+  editor = null;
   root.replaceChildren(...top(), session ? signedInScreen() : guestScreen());
+  showEditor();
 }
 
 // The first event and SIGNED_OUT always render. With a stored session the first event is the
