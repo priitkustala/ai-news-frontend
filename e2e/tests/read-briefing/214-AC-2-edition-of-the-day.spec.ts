@@ -50,7 +50,7 @@ test(
     // Then: the name Radarnik, yesterday's date, the ticker with its 2 lines
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'first unmet step (214): the Briefing panel').toBeVisible();
-    await expect(page.getByTestId('app-name'), 'first unmet step (214): the name Radarnik').toHaveText('Radarnik');
+    await expect(page.getByTestId('app-name'), 'first unmet step (214): the name Radarnik').toHaveAccessibleName('Radarnik');
     await expect(panel.getByTestId('briefing-date'), 'first unmet step (214): the edition date').toHaveText(shown(yesterday));
     const ticker = panel.getByTestId('briefing-ticker');
     await expect(ticker, 'first unmet step (214): the ticker').toBeVisible();

@@ -8,7 +8,8 @@ Every `data-testid` the scenarios and the `support/` helpers of this repository 
 
 | data-testid | Element (design README) | Artboards |
 |---|---|---|
-| `app-name` | The app bar heading: the name Radarnik on the Feed view, and Bookmarks on the Bookmarks view of a signed-in owner (priitkustala/ai-news-frontend#86) | none (no artboard) |
+| `app-name` | The app bar heading: the Radarnik logo (`app-logo`, accessible name Radarnik; the word Radarnik when the image cannot load) on the Feed and Briefing views, and the text Bookmarks on the Bookmarks view of a signed-in owner (priitkustala/ai-news-frontend#86, priitkustala/ai-news#308) | none (no artboard) |
+| `app-logo` | The official Radarnik logo inside `app-name`, the image `/radarnik/logo.png`, 28 CSS px high, alternative text Radarnik (priitkustala/ai-news#308) | none (no artboard; mockup artboard 01-feed-header of the V1.5 discovery) |
 | `app-tagline` | The line under the app name, Your 30 second digest for every important AI news; shown on the Feed view, hidden on the Bookmarks view (priitkustala/ai-news-frontend#86) | none (no artboard) |
 | `article-category` | Article category | `artboards/11-article-online.html`, `artboards/12-article-offline.html` |
 | `article-image` | The picture on the article view with its text alternative (frontend#24, S-20) | `artboards/11-article-online.html` |
