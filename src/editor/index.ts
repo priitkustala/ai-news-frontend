@@ -22,9 +22,19 @@ function control(back: () => void): HTMLElement {
   return button;
 }
 
+function failureLine(text: string): HTMLElement {
+  return el('p', { role: 'alert', class: 'editor-error', 'data-testid': 'editor-read-error' }, text);
+}
+
 // A failed read: one line with its message (./data.ts logs it).
 function readFailure(message: string): HTMLElement {
-  return el('p', { role: 'alert', class: 'editor-error', 'data-testid': 'editor-read-error' }, `The editions could not be read (${message}). Reload the page to try again.`);
+  return failureLine(`The editions could not be read (${message}). Reload the page to try again.`);
+}
+
+// What a failed read draws: the line unread when the view was asked with one (the read after a failed reorder or
+// removal, whose order it cannot confirm; ./data.ts logs the read's message), else readFailure.
+function unreadView(unread: string | undefined): (message: string) => HTMLElement {
+  return unread ? () => failureLine(unread) : readFailure;
 }
 
 function loading(): HTMLElement {
@@ -37,13 +47,13 @@ export function editorScreen(client: SupabaseClient): HTMLElement {
   let generation = 0;
 
   // Reads the editions of the dates, then draws what draw makes of them with the dates and the instant they were
-  // read at; a failed read draws its line under the heading.
-  async function view(heading: HTMLElement, dates: string[], draw: (editions: EditorEdition[], now: number) => HTMLElement): Promise<void> {
+  // read at; a failed read draws what failed makes of its message under the heading.
+  async function view(heading: HTMLElement, dates: string[], draw: (editions: EditorEdition[], now: number) => HTMLElement, failed = readFailure): Promise<void> {
     const asked = ++generation;
     screen.replaceChildren(heading, loading());
     const read = await readEditions(client, dates);
     if (asked !== generation) return;
-    screen.replaceChildren(heading, read.ok ? draw(read.editions, Date.now()) : readFailure(read.message));
+    screen.replaceChildren(heading, read.ok ? draw(read.editions, Date.now()) : failed(read.message));
   }
 
   function showDays(): void {
@@ -51,11 +61,11 @@ export function editorScreen(client: SupabaseClient): HTMLElement {
     void view(header('Daily debrief editor', 'The next date, today and the three days before.'), dates, (editions, now) => dayList(editions, dates, now, showDate));
   }
 
-  function showDate(date: string, note?: string): void {
+  // The editor of a date; note is the line drawn above it, unread the line shown alone if its read fails.
+  function showDate(date: string, note?: string, unread?: string): void {
     const next = editorDates(Date.now())[0];
-    void view(header(longDate(date), 'Edition editor.', showDays), [date], (editions, now) =>
-      editionView({ client, date, next, now, edition: editions[0], reload: (line) => showDate(date, line) }, note),
-    );
+    const reload = (line?: string, lineUnread?: string): void => showDate(date, line, lineUnread);
+    void view(header(longDate(date), 'Edition editor.', showDays), [date], (editions, now) => editionView({ client, date, next, now, edition: editions[0], reload }, note), unreadView(unread));
   }
 
   showDays();

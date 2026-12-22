@@ -27,14 +27,20 @@ export interface EditorEdition {
   stories: EditorStory[];
 }
 
-// The outcome of a change: done, or refused with the message to show; network tells a failure that never reached
-// the data service, which changes nothing on the screen.
+// The outcome of a change: done, or refused with the message to show; network tells a failure with no answer from
+// the data service. A single save (a story's texts, the ticker) then keeps the screen with NETWORK_FAILURE; a reorder
+// or a removal, whose earlier writes may have reached the store, reads the edition again with WRITE_UNREACHED instead
+// (edition.ts, afterChange).
 export type Change = { ok: true } | { ok: false; message: string; network: boolean };
 
 // The texts of a story the editor corrects.
 export type StoryText = Pick<EditorStory, 'what_happened' | 'why_it_matters' | 'your_move'>;
 
 export const NETWORK_FAILURE = 'The data service could not be reached, so nothing was changed. Try again.';
+// The line of a reorder or a removal that failed at the network, shown above what the read after it found stored.
+export const WRITE_UNREACHED = 'The data service could not be reached while the change was saved. The page shows what is stored now.';
+// The line shown in place of the edition when the read after a failed reorder or removal fails too.
+export const ORDER_UNCONFIRMED = 'The order could not be confirmed because the data service could not be reached. Reload the page.';
 // An update the store answered with no row: the policies let the owner change a draft only.
 const NOTHING_CHANGED = 'Nothing was changed: only a draft can be changed, and only by the owner.';
 
@@ -149,7 +155,8 @@ export async function saveTicker(client: SupabaseClient, editionId: string, tick
 
 // Writes the order of the stories given (D-3 of the settlement): every story whose position changes is first parked
 // above the highest position, then given its final one, so the unique key of edition and position is never hit. It
-// stops at the first refusal; the caller then reads the edition again.
+// stops at the first refusal or network failure, when earlier updates may already be stored; the caller then reads
+// the edition again.
 export async function reorder(client: SupabaseClient, stories: EditorStory[], order: EditorStory[]): Promise<Change> {
   const moved = order.map((story, index) => ({ story, position: index + 1 })).filter(({ story, position }) => story.position !== position);
   const top = Math.max(...stories.map((story) => story.position));

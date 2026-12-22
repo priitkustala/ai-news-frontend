@@ -3,22 +3,24 @@
 // story and the ticker can be corrected, and the stories reordered (Make lead, Up) or removed, and Approve asks the
 // call approve_edition; an approved edition is read only, with Back to draft until 07:00 of its date and Published
 // after. A date with no edition shows the empty text of the item (D-1 of the settlement), never an empty editor.
-// A refused save or approval shows the server's message and keeps what was typed; a network failure says so in one
-// line and changes nothing; after a refused reorder or removal the edition is read again, with the message.
+// A refused save or approval shows the server's message and keeps what was typed; a network failure of a save says
+// so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with the
+// message or, at the network, a line that says the page shows what is stored now.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
-import { approve, backToDraft, removeStory, reorder, saveStory, saveTicker, type Change, type EditorEdition, type EditorStory, type StoryText } from './data.js';
+import { approve, backToDraft, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type StoryText } from './data.js';
 import { dayState, type DayState } from './days.js';
 
 // What the editor of a date needs: the client, the date, the next date and the instant the states are read at, the
-// edition read (undefined: none), and reload, which reads the edition again and draws it with a note line.
+// edition read (undefined: none), and reload, which reads the edition again and draws it with a note line, or shows
+// the line unread alone when that read fails.
 export interface EditionContext {
   client: SupabaseClient;
   date: string;
   next: string;
   now: number;
   edition: EditorEdition | undefined;
-  reload: (note?: string) => void;
+  reload: (note?: string, unread?: string) => void;
 }
 
 // The state line of each state: the mockup texts (D-1) and the line that follows them.
@@ -94,12 +96,18 @@ function afterCall(outcome: Change, ctx: EditionContext, error: HTMLElement): vo
   else show(error, outcome.message);
 }
 
-// After a reorder or a removal: done reads the edition again; a refusal reads it again with the message, so the
-// screen shows what the store holds; a network failure only says so.
-function afterChange(outcome: Change, ctx: EditionContext, error: HTMLElement): void {
+// The line of a failed reorder or removal: the server's message of a refusal; at the network WRITE_UNREACHED, never
+// that nothing was changed, as earlier writes of a reorder may have reached the store.
+function failureNote(outcome: { message: string; network: boolean }): string {
+  return outcome.network ? WRITE_UNREACHED : outcome.message;
+}
+
+// After a reorder or a removal: done reads the edition again; any failure, a network failure included, reads it again
+// with the line of failureNote, so the screen shows what the store holds; when that read fails too, the page shows
+// ORDER_UNCONFIRMED in place of an order it cannot confirm.
+function afterChange(outcome: Change, ctx: EditionContext): void {
   if (outcome.ok) ctx.reload();
-  else if (outcome.network) show(error, outcome.message);
-  else ctx.reload(outcome.message);
+  else ctx.reload(failureNote(outcome), ORDER_UNCONFIRMED);
 }
 
 function stateLine(state: DayState): HTMLElement {
@@ -183,7 +191,7 @@ function moved(stories: EditorStory[], story: EditorStory, index: number): Edito
 function storyControls(story: EditorStory, edition: EditorEdition, ctx: EditionContext, error: HTMLElement, open: () => void): HTMLElement {
   const index = edition.stories.indexOf(story);
   const changing = (label: string, testid: string, change: () => Promise<Change>): HTMLButtonElement => {
-    const button = control(label, testid, async () => afterChange(await run(button, error, change), ctx, error));
+    const button = control(label, testid, async () => afterChange(await run(button, error, change), ctx));
     return button;
   };
   const order = (to: number) => () => reorder(ctx.client, edition.stories, moved(edition.stories, story, to));
