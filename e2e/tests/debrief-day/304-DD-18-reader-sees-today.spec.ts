@@ -1,0 +1,65 @@
+// 304-DD-18 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-18 The reader sees today's
+// approved edition. Given a signed-out reader with no source switched off and an approved edition of today whose 07:00
+// has passed, when the reader opens the Briefing tab, then it shows today's date, the ticker lines under Live, the
+// lead story first with its 22 px title, then the other stories in edition order, each with category, source, title
+// and What happened, and no note. Settlement D-2: today's draft of the seed debrief-day approved by approve_edition as
+// the owner; D-4: no clock is set, the run starts after 07:00 Tallinn by the server clock. No source can be switched
+// off on this base (the source filter is DDB-5, priitkustala/ai-news#305).
+import { test, expect } from '@playwright/test';
+import { signInOwner } from '../../support/data';
+import { runMarker } from '../../support/env';
+import { approveEdition, editionOf, storiesOf, tallinnDate } from '../../support/editions';
+import { seed } from '../../support/job';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// A date as the app shows it (shownDate of src/feed/format.ts): "5 Dec 2026".
+function shown(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+test(
+  "304-DD-18: a signed-out reader sees today's approved edition: date, ticker under Live, the 22 px lead, then the stories in order",
+  { tag: ['@journey-debrief-day', '@surface-app', '@story-304', '@DD-18'] },
+  async ({ page, request }) => {
+    // Given: today's edition of the run approved
+    const run = runMarker();
+    seed('debrief-day', run);
+    const owner = { request, token: signInOwner() };
+    const today = tallinnDate(0);
+    await approveEdition(owner, today);
+    const ticker = (await editionOf(owner, today)).ticker_lines as string[];
+    expect(ticker, "the two ticker lines of today's edition").toHaveLength(2);
+    const titles = (await storiesOf(owner, today)).map((story) => String(story.title));
+    expect(titles, "the three stories of today's edition").toHaveLength(3);
+
+    // When: the signed-out reader opens the Briefing tab
+    await page.goto('/');
+    const tab = page.getByTestId('nav-briefing');
+    await expect(tab, 'the Briefing tab').toBeVisible();
+    await tab.tap();
+    const panel = page.getByTestId('briefing-panel');
+    await expect(panel, 'the Briefing panel').toBeVisible();
+
+    // Then: today's date, and the two ticker lines in the ticker under its label Live
+    await expect(panel.getByTestId('briefing-date'), "today's date").toHaveText(shown(today));
+    const box = panel.getByTestId('briefing-ticker');
+    await expect(box, 'the ticker opens with its label Live').toHaveText(/^\s*Live/);
+    await expect(box.getByTestId('briefing-ticker-line'), 'the ticker lines under Live').toHaveText(ticker);
+
+    // Then: the lead story first with its 22 px title, then the others in edition order, each with every part
+    const stories = panel.getByTestId('briefing-story');
+    await expect(stories.getByTestId('briefing-story-title'), 'the stories in edition order, the lead first').toHaveText(titles);
+    await expect(stories.first().getByTestId('briefing-story-title'), 'the lead title at 22 px').toHaveCSS('font-size', '22px');
+    for (const [index] of titles.entries()) {
+      const story = stories.nth(index);
+      for (const part of ['briefing-story-category', 'briefing-story-source', 'briefing-story-title', 'briefing-story-summary']) {
+        await expect(story.getByTestId(part), `story ${index + 1}: ${part} is not empty`).toHaveText(/\S/);
+      }
+    }
+
+    // Then: no note
+    await expect(panel.getByTestId('briefing-note'), 'no note').toHaveCount(0);
+  },
+);
