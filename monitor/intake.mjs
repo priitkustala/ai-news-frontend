@@ -1,16 +1,18 @@
 // The intake of the hourly check (priitkustala/ai-news#232, OPS-3). It reads the boards of the user
-// account priitkustala and the open issues of priitkustala/ai-news and priitkustala/ai-news-frontend,
-// and puts every open report that stands on no board on its board, once: an alert report of the
-// monitor (label agent-discovered, a title starting Monitor alert) and a Bug-form report (label
-// needs-triage and a line ### Precondition) into the lane Triage of the Operations board, every other
-// needs-triage report into the lane Inbox of the Product Discovery board. It calls gh with an argument
+// account priitkustala and the open issues of priitkustala/ai-news, priitkustala/ai-news-frontend and
+// priitkustala/ai-news-backend (priitkustala/ai-news#313), and puts every open report that stands on no
+// board on its board, once: an alert report of the monitor (label agent-discovered, a title starting
+// Monitor alert) and a Bug-form report (label needs-triage and a line ### Precondition) into the lane
+// Triage of the Operations board, every other needs-triage report into the lane Inbox of the Product
+// Discovery board. A report labelled triaged (the triage workflow has replaced needs-triage) is taken
+// like a needs-triage one. It calls gh with an argument
 // array and no shell; each id it reads goes only into the next board call. It prints one line per add
 // and a summary, never a title, a body, an id or the token, because the logs of this public repository
 // are readable by anyone.
 //
 // node monitor/intake.mjs [--fixture <file>] [--dry-run]
-//   --fixture <file>  one JSON file holding the three read answers (keys boards, ai-news and
-//                     ai-news-frontend) in place of the board read and the two issue reads
+//   --fixture <file>  one JSON file holding the four read answers (keys boards, ai-news, ai-news-frontend
+//                     and ai-news-backend) in place of the board read and the three issue reads
 //   --dry-run         no board write: one WOULD ADD line per add and the summary INTAKE DRY RUN
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -18,9 +20,9 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
 const OWNER = 'priitkustala';
-const REPOSITORIES = ['priitkustala/ai-news', 'priitkustala/ai-news-frontend'];
+const REPOSITORIES = ['priitkustala/ai-news', 'priitkustala/ai-news-frontend', 'priitkustala/ai-news-backend'];
 const ISSUE_FIELDS = ['id', 'number', 'title', 'labels', 'body', 'projectItems'];
-const FIXTURE_KEYS = ['boards', 'ai-news', 'ai-news-frontend'];
+const FIXTURE_KEYS = ['boards', 'ai-news', 'ai-news-frontend', 'ai-news-backend'];
 const STATUS_FIELD = 'Status';
 const PRECONDITION = '### Precondition';
 // The answer of an issue read holds up to 1000 whole bodies, more than the 1 MiB default of spawnSync.
@@ -155,13 +157,19 @@ export function readIssues(answer, repository) {
   });
 }
 
+// A report of the contributor forms: labelled needs-triage, or triaged once the triage workflow has
+// replaced needs-triage by triaged (priitkustala/ai-news#313).
+export function isFormReport(issue) {
+  return issue.labels.includes('needs-triage') || issue.labels.includes('triaged');
+}
+
 // Where an issue goes, in the order of the item; null skips it. (a) on a board already: skip;
 // (b) an alert report: Operations board; (c) a Bug-form report: Operations board; (d) any other
-// needs-triage report: Product Discovery; (e) anything else: skip.
+// needs-triage or triaged report: Product Discovery; (e) anything else: skip.
 export function destinationOf(issue) {
   if (issue.onBoard) return null;
   if (issue.labels.includes('agent-discovered') && issue.title.startsWith('Monitor alert')) return OPERATIONS;
-  if (!issue.labels.includes('needs-triage')) return null;
+  if (!isFormReport(issue)) return null;
   return issue.body.split(/\r?\n/).some((line) => line.trim() === PRECONDITION) ? OPERATIONS : DISCOVERY;
 }
 
