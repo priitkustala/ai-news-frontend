@@ -70,6 +70,17 @@ export async function toDraft(owner: Owner, date: string): Promise<void> {
   expect((await editionOf(owner, date)).status, `the edition of ${date} is a draft`).toBe('draft');
 }
 
+// The draft of a date approved by the call approve_edition (priitkustala/ai-news#304): a refusal fails the set-up with
+// the server's message, and the owner's read must then show the edition approved.
+export async function approveEdition(owner: Owner, date: string): Promise<void> {
+  const edition = await editionOf(owner, date);
+  const response = await owner.request.post(`${dataUrl()}/rpc/approve_edition`, { headers: headers(owner), data: { edition_id: edition.id } });
+  if (response.status() >= 300) {
+    throw new Error(`approve_edition of ${date} was refused (${response.status()}): ${await response.text()}`);
+  }
+  expect((await editionOf(owner, date)).status, `the edition of ${date} is approved`).toBe('approved');
+}
+
 async function storyAt(owner: Owner, date: string, position: number): Promise<Row> {
   const story = (await storiesOf(owner, date)).find((row) => row.position === position);
   expect(story, `the edition of ${date} holds a story at position ${position}`).toBeDefined();
