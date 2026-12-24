@@ -1,6 +1,7 @@
 // The Sources list of priitkustala/ai-news#299 (SFB-1), drawn after mockups 01 to 03 of the source
 // filter discovery with the v1 values of the category chips (./categories.ts): a Sources button,
-// first in the row of category buttons, that reads Sources, or Sources N off while N of the listed
+// below the category buttons on a row of its own and filled blue like the selected chip at all times
+// (priitkustala/ai-news#300), that reads Sources, or Sources N off while N of the listed
 // sources are switched off (A-3), and a list under that row, pushing the stories down, with one 44 px
 // switch per source that has stories in the feed, by the name its stories show (source_name), A to Z,
 // then Show all sources and Done. Done and a second tap on Sources close it. The choice is read and
@@ -18,8 +19,8 @@ export interface SourceFilter {
 }
 
 const BUTTON =
-  'inline-flex min-h-[44px] min-w-[44px] items-center gap-[6px] rounded-[16px] border border-[#8A909C] bg-white px-[12px] text-[14px] text-[#1A1C21] ' +
-  'data-[off=true]:border-[#1F4FD1] data-[off=true]:font-bold data-[off=true]:text-[#1F4FD1]';
+  'inline-flex min-h-[44px] min-w-[44px] items-center gap-[6px] rounded-[16px] border border-[#1F4FD1] bg-[#1F4FD1] px-[12px] text-[14px] text-white ' +
+  'data-[off=true]:font-bold';
 const LINE = 'group flex min-h-[44px] w-full items-center justify-between gap-[12px] border-b border-[#E3E5E9] px-[16px] text-left text-[15px] text-[#1A1C21]';
 const STATE = 'text-[14px] text-[#545A66] group-aria-checked:font-bold group-aria-checked:text-[#1F4FD1]';
 const ACTION = 'inline-flex min-h-[44px] min-w-[44px] items-center rounded-[16px] px-[12px] text-[14px] font-bold text-[#1F4FD1]';

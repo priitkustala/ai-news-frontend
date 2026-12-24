@@ -13,6 +13,9 @@
 import { test, expect } from '@playwright/test';
 import { smokeCredentials } from '../../support/smoke';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 test(
   '53-SMOKE-d: the smoke user signs in and the feed shows an item',
   { tag: ['@tier-smoke', '@journey-read-feed', '@surface-app', '@story-53', '@story-69'] },

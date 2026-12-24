@@ -13,6 +13,9 @@ import { test, expect, type Locator } from '@playwright/test';
 import type { Row } from '../../support/data';
 import { readQuery, signInSmoke, smokeCredentials } from '../../support/smoke';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 type Story = { id: string; title: string; summary: string | null; digest: string | null; sourceType: string };
 type Drawn = { title: string | null; cards: string[] };
 
