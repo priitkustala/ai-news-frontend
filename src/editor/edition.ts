@@ -1,8 +1,9 @@
 // The edition editor of one date (priitkustala/ai-news#303, mockups 02 to 06): the state line, then for a date with
-// an edition its ticker lines and its stories in position order, the lead (position 1) marked Lead; on a draft every
-// story and the ticker can be corrected, and the stories reordered (Make lead, Up) or removed, and Approve asks the
-// call approve_edition; an approved edition is read only, with Back to draft until 07:00 of its date and Published
-// after. A date with no edition shows the empty text of the item (D-1 of the settlement), never an empty editor.
+// an edition its ticker lines and its stories in position order, the lead (position 1) marked Lead; on every edition,
+// an approved or published one included (priitkustala/ai-news#304 added scope, Decisions row 2125, point 3), every
+// story and the ticker can be corrected, and the stories reordered (Make lead, Up) or removed; on a draft Approve asks
+// the call approve_edition; an approved edition has Back to draft until 07:00 of its date, and a published edition no
+// control in the bar. A date with no edition shows the empty text of the item (D-1 of the settlement), never an empty editor.
 // A refused save or approval shows the server's message and keeps what was typed; a network failure of a save says
 // so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with one
 // line that says the page shows what is stored now and never that nothing was changed (failureNote).
@@ -28,7 +29,7 @@ const STATE_TEXT: Record<DayState, [string, string]> = {
   'No draft yet': ['No draft yet.', 'The daily job makes one attempt a day to draft the next date.'],
   'No edition': ['No edition for this date.', 'Only the next date is drafted.'],
   Draft: ['Draft.', 'Out at 07:00 on its date once approved.'],
-  'Not approved': ['Draft.', 'Not approved: its 07:00 has passed.'],
+  'Not approved': ['Draft.', 'Not approved: out at 12:00 with its draft.'],
   'Approved, out at 07:00': ['Approved, out at 07:00.', 'Readers see it from 07:00 on its date. You can take it back to draft until then.'],
   Published: ['Published.', 'Readers have it since 07:00 on its date.'],
 };
@@ -132,7 +133,7 @@ function tickerLines(lines: string[]): HTMLElement[] {
   return lines.map((line) => el('p', { 'data-testid': 'editor-ticker-line' }, line));
 }
 
-// The ticker: its lines, and on a draft Edit, which opens one field per line and one for a new line; Save keeps the
+// The ticker: its lines, and where editable Edit, which opens one field per line and one for a new line; Save keeps the
 // lines that are not blank.
 function tickerBlock(edition: EditorEdition, editable: boolean, ctx: EditionContext, error: HTMLElement): HTMLElement {
   const block = el('div', { class: 'editor-ticker', 'data-testid': 'editor-ticker' });
@@ -194,7 +195,7 @@ function moved(stories: EditorStory[], story: EditorStory, index: number): Edito
   return [...rest.slice(0, index), story, ...rest.slice(index)];
 }
 
-// The controls of a closed story of a draft: Edit, Make lead and Up where it is not first already, Remove.
+// The controls of a closed story: Edit, Make lead and Up where it is not first already, Remove.
 function storyControls(story: EditorStory, edition: EditorEdition, ctx: EditionContext, error: HTMLElement, open: () => void): HTMLElement {
   const index = edition.stories.indexOf(story);
   const changing = (label: string, testid: string, change: () => Promise<Change>): HTMLButtonElement => {
@@ -209,7 +210,7 @@ function storyControls(story: EditorStory, edition: EditorEdition, ctx: EditionC
   return el('div', { class: 'editor-row' }, ...controls);
 }
 
-// A closed story: every field as text, its link, and on a draft its controls.
+// A closed story: every field as text, its link, and where editable its controls.
 function closedStory(story: EditorStory, edition: EditorEdition, editable: boolean, ctx: EditionContext, error: HTMLElement, open: () => void): HTMLElement[] {
   const texts = TEXTS.flatMap(([key, name, testid]) => [label(name), el('p', { 'data-testid': testid }, story[key])]);
   const controls = editable ? [storyControls(story, edition, ctx, error, open)] : [];
@@ -263,7 +264,7 @@ export function editionView(ctx: EditionContext, note?: string): HTMLElement {
     section.append(el('p', { class: 'editor-empty', 'data-testid': 'editor-empty' }, ctx.date === ctx.next ? NEXT_EMPTY : OTHER_EMPTY));
     return section;
   }
-  const editable = edition.status === 'draft';
+  const editable = true; // every edition can be corrected (priitkustala/ai-news#304 added scope, Decisions row 2125)
   const stories = edition.stories.map((story) => storyBlock(story, edition, editable, ctx, error));
   const bar = barControl(state, edition, ctx, error);
   section.append(heading('Ticker'), tickerBlock(edition, editable, ctx, error), heading('Stories, in edition order'), ...stories);
