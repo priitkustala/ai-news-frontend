@@ -8,6 +8,9 @@
 import { test, expect } from '@playwright/test';
 import { buildWithKeyA, buildWithKeyB, launchProfile, logReadings, submitOwner, visitAndRegisterWorker, watchSignIn } from '../../support/client-build';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 test(
   'AC-1: a browser that visited before signs in after the key changed',
   { tag: ['@journey-install', '@surface-app', '@bug-45'] },

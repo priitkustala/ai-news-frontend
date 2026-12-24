@@ -13,6 +13,9 @@ import { pathToFileURL } from 'node:url';
 import { buildWithKeyB } from '../../support/client-build';
 import { builtClientDir, repositoryRoot, requireEnv } from '../../support/env';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 const SELF = "img-src 'self'";
 
 // scripts/build.mjs with the environment as it is and these overrides; a name given as undefined is deleted.

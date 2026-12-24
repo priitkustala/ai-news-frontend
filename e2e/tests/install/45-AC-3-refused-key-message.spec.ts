@@ -14,7 +14,8 @@ import { ownerCredentials } from '../../support/client-build';
 
 // The held route must see the sign-in request: with the client's service worker in control,
 // WebKit's requests bypass page.route (S-09 finding B2).
-test.use({ serviceWorkers: 'block' });
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ serviceWorkers: 'block', trace: 'off' });
 
 const KEY_MESSAGE = 'The app cannot reach its data service with its current key. Reload the page; if this stays, tell the owner.';
 const PASSWORD_MESSAGE = 'Sign-in failed. Check the email and the password.';

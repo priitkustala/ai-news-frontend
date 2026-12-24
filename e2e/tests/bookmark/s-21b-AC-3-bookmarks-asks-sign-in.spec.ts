@@ -13,6 +13,9 @@ import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
 import { ownerCredentials } from '../../support/client-build';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 test(
   's-21b-AC-3: the sign-in address /#sign-in opens the sign-in form for a visitor, and sign-in there shows the signed-in screen',
   { tag: ['@journey-bookmark', '@surface-app', '@story-44', '@story-69'] },
