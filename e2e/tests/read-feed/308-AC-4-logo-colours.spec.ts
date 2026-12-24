@@ -39,7 +39,7 @@ test(
     // When: the visitor opens / (Feed)
     await page.goto('/');
     await expect(page.getByTestId('feed-list'), 'prerequisite: the feed').toBeVisible();
-    await expect(page.getByTestId('app-name'), 'the fallback heading').toHaveText('Radarnik');
+    await expect(page.getByTestId('app-name'), 'the fallback heading').toHaveText('Radarnik™');
     await expect(page.getByTestId('app-tagline'), 'the tagline').toBeVisible();
 
     // Then: each text pair is 4.5 to 1 or better
