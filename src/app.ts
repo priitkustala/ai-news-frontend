@@ -58,7 +58,7 @@ root.classList.add('pb-[75px]', 'md:pb-0');
 function appTitle(title: string): Node | string {
   if (title !== 'Radarnik') return title;
   const logo = el('img', { src: '/radarnik/logo.png', alt: 'Radarnik', 'data-testid': 'app-logo', width: '159', height: '28', class: 'block' });
-  logo.addEventListener('error', () => logo.replaceWith('Radarnik'), { once: true });
+  logo.addEventListener('error', () => logo.replaceWith('Radarnik™'), { once: true });
   return logo;
 }
 
