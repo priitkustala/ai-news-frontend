@@ -88,7 +88,12 @@ export function saveEdition(edition: Edition): void {
 export function editionCopy(): Edition | null {
   const copy = read(EDITION_KEY) as Partial<Edition> | null;
   if (!copy || typeof copy.id !== 'string' || typeof copy.date !== 'string' || !Array.isArray(copy.ticker) || !Array.isArray(copy.stories)) return null;
-  return { id: copy.id, date: copy.date, ticker: copy.ticker, stories: copy.stories };
+  // The one default of a kept copy: a story saved before the parts Why it matters and Your move were read
+  // (priitkustala/ai-news#304, owner corrections OC-1) gets an empty text for a missing part, so it shows What happened
+  // alone and no heading of a part it never held, until the next successful read replaces the copy.
+  type Story = Edition['stories'][number];
+  const stories = (copy.stories as Partial<Story>[]).map((story) => ({ ...story, why_it_matters: story.why_it_matters ?? '', your_move: story.your_move ?? '' }) as Story);
+  return { id: copy.id, date: copy.date, ticker: copy.ticker, stories };
 }
 
 export function saveBookmarks(rows: BookmarkCopyRow[]): void {

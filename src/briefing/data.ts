@@ -3,7 +3,8 @@
 // approved editions whose 07:00 Europe/Tallinn publish time has passed. Every row passes one schema,
 // parseEditionRow, which refuses a row missing a required column and names it (code-quality rule 1). A successful
 // read is kept on the device (src/offline); a failed one chooses offline or error as the feed's first read does
-// (src/feed/data.ts, S-19), with the kept copy.
+// (src/feed/data.ts, S-19), with the kept copy. Each story holds its three parts What happened, Why it matters and Your
+// move (priitkustala/ai-news#304, owner corrections OC-1), each required as text.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { editionCopy, reachable, saveEdition, setMode, type Mode } from '../offline/index.js';
 
@@ -12,6 +13,8 @@ export interface EditionStory {
   title: string;
   category: string;
   what_happened: string;
+  why_it_matters: string;
+  your_move: string;
   source_name: string;
   original_url: string;
 }
@@ -29,7 +32,7 @@ interface EditionRow extends EditionStory {
   ticker_lines: string[];
 }
 
-const COLUMNS = 'edition_id,edition_date,ticker_lines,position,title,category,what_happened,source_name,original_url';
+const COLUMNS = 'edition_id,edition_date,ticker_lines,position,title,category,what_happened,why_it_matters,your_move,source_name,original_url';
 
 function text(row: Record<string, unknown>, column: string): string {
   const value = row[column];
@@ -56,6 +59,8 @@ export function parseEditionRow(row: unknown): EditionRow {
     title: text(fields, 'title'),
     category: text(fields, 'category'),
     what_happened: text(fields, 'what_happened'),
+    why_it_matters: text(fields, 'why_it_matters'),
+    your_move: text(fields, 'your_move'),
     source_name: text(fields, 'source_name'),
     original_url: text(fields, 'original_url'),
   };
@@ -78,7 +83,7 @@ export async function readEdition(client: SupabaseClient): Promise<Edition | nul
   if (rows.error) throw failed('the edition could not be read', rows.error);
   const parsed = (rows.data as unknown[]).map(parseEditionRow);
   if (parsed.length === 0) return null;
-  const stories = parsed.map(({ position, title, category, what_happened, source_name, original_url }) => ({ position, title, category, what_happened, source_name, original_url }));
+  const stories = parsed.map(({ position, title, category, what_happened, why_it_matters, your_move, source_name, original_url }) => ({ position, title, category, what_happened, why_it_matters, your_move, source_name, original_url }));
   return { id: parsed[0].edition_id, date, ticker: parsed[0].ticker_lines, stories };
 }
 

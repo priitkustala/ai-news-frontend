@@ -1,17 +1,22 @@
 // The Briefing tab of priitkustala/ai-news#214 (ED-2): the newest published Radarnik edition, drawn as the top of
 // artboard 01 of the Radarnik discovery without the parts of later items, in the v1 design values
 // (design/ai-news-app/v1). From the top: the note Today's edition is not out yet. when it applies (./note.ts), the
-// edition date (briefing-date, the app's date format), the ticker (the hint pair #1A1C21 on #EEF2FB, the label Live
-// in the accent #1F4FD1), the lead story, then the other stories in edition order, each with the category on the
-// metadata line, the title, the source and What happened, beside the owned placeholder slot the feed draws. While
-// the first read is open the panel holds the loading ring and words (artboard 04). Each selection of the tab reads
-// the edition again (./data.ts): a failure draws the Offline banner or the Error state with Retry (artboard 05)
-// above the kept edition. Every text is set as a text node, never as markup (B-03).
+// edition date (briefing-date, the app's date format), the ticker (the hint pair #1A1C21 on #EEF2FB, starting with its
+// first line, no label), the lead story, then the other stories in edition order, each with the category on the
+// metadata line, the title, the source and under the title the parts What happened, Why it matters and Your move in
+// that order, each under its heading, a part with no text left out with its heading, beside the owned placeholder
+// slot the feed draws (priitkustala/ai-news#304, owner corrections OC-1 and OC-3, Decisions rows 2281 and 2284). The
+// ticker lines and the parts are drawn with their marks (src/marks.ts, OC-2: bold, italic, bullet list and link, a
+// link in the accent #1F4FD1), every other character as typed. While the first read is open the panel holds the
+// loading ring and words (artboard 04). Each selection of the tab reads the edition again (./data.ts): a failure
+// draws the Offline banner or the Error state with Retry (artboard 05) above the kept edition. Every text is set as a
+// text node, never as markup (B-03).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
 import { CATEGORY_TEXT } from '../feed/index.js';
 import { shownDate } from '../feed/format.js';
 import { imageSlot } from '../feed/image.js';
+import { markedNodes, styleMarks } from '../marks.js';
 import { ERROR, errorState, offlineBanner, retryButton, type Mode } from '../offline/index.js';
 import { announce } from '../status.js';
 import { briefingRead, type BriefingResult, type Edition, type EditionStory } from './data.js';
@@ -37,17 +42,39 @@ function dateLine(date: string): HTMLElement {
   return el('p', { class: 'px-4 pt-3 text-[13px] text-muted-foreground', 'data-testid': 'briefing-date' }, shownDate(date));
 }
 
+// A text with its marks drawn, in a div with the attributes given.
+function marked(text: string, attributes: Record<string, string>): HTMLElement {
+  const box = el('div', attributes, ...markedNodes(text));
+  styleMarks(box);
+  return box;
+}
+
 function ticker(lines: string[]): HTMLElement {
   return el(
     'div',
     { class: 'mx-4 mt-2 mb-1 flex flex-col gap-1 rounded-xl bg-[#EEF2FB] px-3.5 py-2.5 text-sm text-[#1A1C21]', 'data-testid': 'briefing-ticker' },
-    el('p', { class: 'text-xs font-bold text-[#1F4FD1]' }, 'Live'),
-    ...lines.map((line) => el('p', { 'data-testid': 'briefing-ticker-line' }, line)),
+    ...lines.map((line) => marked(line, { 'data-testid': 'briefing-ticker-line' })),
   );
 }
 
+type Part = 'what_happened' | 'why_it_matters' | 'your_move';
+
+const PARTS: [Part, string, string][] = [
+  ['what_happened', 'What happened', 'briefing-story-summary'],
+  ['why_it_matters', 'Why it matters', 'briefing-story-why'],
+  ['your_move', 'Your move', 'briefing-story-move'],
+];
+
+// The parts of a story in order, each a heading and its text in column 2; a part with no text has neither.
+function parts(item: EditionStory): HTMLElement[] {
+  return PARTS.filter(([key]) => item[key].trim() !== '').flatMap(([key, name, testid]) => [
+    el('p', { class: 'col-start-2 text-[13px] font-bold text-muted-foreground', 'data-testid': 'briefing-story-heading' }, name),
+    marked(item[key], { class: 'col-start-2 text-[15px] leading-[1.45]', 'data-testid': testid }),
+  ]);
+}
+
 // One story in the compact layout of the feed (artboard 01): the placeholder slot at the left, then the metadata
-// line (category, source), the title (the lead's at the screen title size) and What happened.
+// line (category, source), the title (the lead's at the screen title size) and the parts.
 function story(item: EditionStory, lead: boolean): HTMLElement {
   const slot = imageSlot({ ...item, image_url: null, image_policy: null }, () => undefined);
   slot.classList.add('col-start-1', 'row-start-1', 'row-span-3');
@@ -66,7 +93,7 @@ function story(item: EditionStory, lead: boolean): HTMLElement {
       el('span', { 'data-testid': 'briefing-story-source' }, item.source_name),
     ),
     el('h2', { class: `col-start-2 font-bold leading-[1.3] ${lead ? 'text-[22px]' : 'text-[17px]'}`, 'data-testid': 'briefing-story-title' }, item.title),
-    el('p', { class: 'col-start-2 text-[15px] leading-[1.45]', 'data-testid': 'briefing-story-summary' }, item.what_happened),
+    ...parts(item),
     slot,
   );
 }
