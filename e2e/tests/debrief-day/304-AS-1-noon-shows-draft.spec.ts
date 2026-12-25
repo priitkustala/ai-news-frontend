@@ -1,6 +1,6 @@
 // 304-AS-1 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, added scope (Decisions row 2125), point 1
 // Publish at noon without approval. Given an edition still a draft at 12:00 Europe/Tallinn of its date, when a
-// signed-out reader opens the Briefing tab after 12:00, then that edition shows with its drafted content, its date and
+// signed-out reader opens the Daily Debrief tab after 12:00, then that edition shows with its drafted content, its date and
 // no note. The Given is the seed debrief-noon of ai-news-backend (yesterday a draft, no edition today, tomorrow a
 // draft); the reader's page clock is set to 12:05 Tallinn of yesterday, because the point names the time. The server
 // clock needs no window: the draft of yesterday is past its 12:00 at any run time, the draft of tomorrow never is.
@@ -41,10 +41,10 @@ test(
     expect(titles.every((title) => title.startsWith(run)), 'the stories of the yesterday draft of the run').toBe(true);
     await page.clock.setFixedTime(tallinnFivePastNoon(yesterday));
 
-    // When: the signed-out reader opens the Briefing tab
+    // When: the signed-out reader opens the Daily Debrief tab
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();

@@ -1,6 +1,6 @@
 // 214-AC-4-a (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-4, first half.
 // Given the seed radarnik-edition (yesterday's edition published, tomorrow's not yet published: its 07:00 Tallinn
-// has not passed), when the reader taps Briefing, then the note Today's edition is not out yet. shows above the
+// has not passed), when the reader taps Daily Debrief, then the note Today's edition is not out yet. shows above the
 // edition dated the Tallinn yesterday and no story of tomorrow's edition shows. Control: with the phone clock at
 // 12:00 Tallinn of that yesterday date, the same tap shows the same edition with no note.
 import { test, expect, type Page } from '@playwright/test';
@@ -32,11 +32,11 @@ function shown(date: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`;
 }
 
-// Opens the app and taps Briefing; returns the panel once its 6 stories show.
+// Opens the app and taps Daily Debrief; returns the panel once its 6 stories show.
 async function openBriefing(page: Page, step: string) {
   await page.goto('/');
   const tab = page.getByTestId('nav-briefing');
-  await expect(tab, `${step}: the Briefing tab`).toBeVisible();
+  await expect(tab, `${step}: the Daily Debrief tab`).toBeVisible();
   await tab.tap();
   const panel = page.getByTestId('briefing-panel');
   await expect(panel, `${step}: the Briefing panel`).toBeVisible();
@@ -53,7 +53,7 @@ test(
     const run = runMarker();
     seed('radarnik-edition', run);
 
-    // When: the reader taps Briefing
+    // When: the reader taps Daily Debrief
     const panel = await openBriefing(page, 'first unmet step (214)');
 
     // Then: the note above the edition dated the Tallinn yesterday, and no story of tomorrow

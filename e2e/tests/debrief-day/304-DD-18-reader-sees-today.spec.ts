@@ -1,10 +1,13 @@
 // 304-DD-18 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-18 The reader sees today's
 // approved edition. Given a signed-out reader with no source switched off and an approved edition of today whose 07:00
-// has passed, when the reader opens the Briefing tab, then it shows today's date, the ticker lines under Live, the
-// lead story first with its 22 px title, then the other stories in edition order, each with category, source, title
-// and What happened, and no note. Settlement D-2: today's draft of the seed debrief-day approved by approve_edition as
-// the owner; D-4: no clock is set, the run starts after 07:00 Tallinn by the server clock. No source can be switched
-// off on this base (the source filter is DDB-5, priitkustala/ai-news#305).
+// has passed, when the reader opens the Daily Debrief tab, then it shows today's date, the ticker lines with no label,
+// the lead story first with its 22 px title, then the other stories in edition order, each with category, source, title
+// and What happened, Why it matters and Your move under their headings in that order, and no note. Settlement D-2:
+// today's draft of the seed debrief-day approved by approve_edition as the owner; D-4: no clock is set, the run starts
+// after 07:00 Tallinn by the server clock. No source can be switched off on this base (the source filter is DDB-5,
+// priitkustala/ai-news#305).
+// Changed by priitkustala/ai-news#304 owner corrections, Decisions rows 2281 and 2284, OC-1, OC-3 and OC-4: the three
+// parts under their headings (OC-1), the ticker with no label (OC-3) and the tab name Daily Debrief (OC-4).
 import { test, expect } from '@playwright/test';
 import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
@@ -20,7 +23,7 @@ function shown(date: string): string {
 }
 
 test(
-  "304-DD-18: a signed-out reader sees today's approved edition: date, ticker under Live, the 22 px lead, then the stories in order",
+  "304-DD-18: a signed-out reader sees today's approved edition: date, the ticker with no label, the 22 px lead, then the stories in order",
   { tag: ['@journey-debrief-day', '@surface-app', '@story-304', '@DD-18'] },
   async ({ page, request }) => {
     // Given: today's edition of the run approved
@@ -34,19 +37,20 @@ test(
     const titles = (await storiesOf(owner, today)).map((story) => String(story.title));
     expect(titles, "the three stories of today's edition").toHaveLength(3);
 
-    // When: the signed-out reader opens the Briefing tab
+    // When: the signed-out reader opens the Daily Debrief tab
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();
 
-    // Then: today's date, and the two ticker lines in the ticker under its label Live
+    // Then: today's date, and the two ticker lines in the ticker with no label
     await expect(panel.getByTestId('briefing-date'), "today's date").toHaveText(shown(today));
     const box = panel.getByTestId('briefing-ticker');
-    await expect(box, 'the ticker opens with its label Live').toHaveText(/^\s*Live/);
-    await expect(box.getByTestId('briefing-ticker-line'), 'the ticker lines under Live').toHaveText(ticker);
+    await expect(box.locator(':scope > *').first(), 'the ticker opens with its first line, no label').toHaveAttribute('data-testid', 'briefing-ticker-line');
+    await expect(box.getByTestId('briefing-ticker-line'), 'the ticker lines').toHaveText(ticker);
+    await expect(box, 'the ticker text holds no word Live').not.toHaveText(/\bLive\b/);
 
     // Then: the lead story first with its 22 px title, then the others in edition order, each with every part
     const stories = panel.getByTestId('briefing-story');
@@ -54,9 +58,10 @@ test(
     await expect(stories.first().getByTestId('briefing-story-title'), 'the lead title at 22 px').toHaveCSS('font-size', '22px');
     for (const [index] of titles.entries()) {
       const story = stories.nth(index);
-      for (const part of ['briefing-story-category', 'briefing-story-source', 'briefing-story-title', 'briefing-story-summary']) {
+      for (const part of ['briefing-story-category', 'briefing-story-source', 'briefing-story-title', 'briefing-story-summary', 'briefing-story-why', 'briefing-story-move']) {
         await expect(story.getByTestId(part), `story ${index + 1}: ${part} is not empty`).toHaveText(/\S/);
       }
+      await expect(story.getByTestId('briefing-story-heading'), `story ${index + 1}: the three headings in order`).toHaveText(['What happened', 'Why it matters', 'Your move']);
     }
 
     // Then: no note

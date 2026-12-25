@@ -1,6 +1,6 @@
 // 304-DD-15 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-15 Tomorrow's approved
 // edition stays hidden. Given an edition approved for tomorrow on the editor page, when a signed-out reader opens the
-// Briefing tab today, then the edition shown is not tomorrow's. Settlement D-1 and D-2: tomorrow's draft is the one of
+// Daily Debrief tab today, then the edition shown is not tomorrow's. Settlement D-1 and D-2: tomorrow's draft is the one of
 // the seed debrief-day; D-3: the shown edition (yesterday's, as seeded) is asserted first, so the never-shown checks
 // read a drawn edition; D-4: no clock is set, publication follows the server clock.
 import { test, expect } from '../../support/session';
@@ -34,11 +34,11 @@ test(
     await expect(page.getByTestId('editor-approve'), 'the Approve control is gone').toHaveCount(0);
     expect((await editionOf(owner, tomorrow)).status, "tomorrow's edition is approved").toBe('approved');
 
-    // When: a signed-out reader opens the Briefing tab today
+    // When: a signed-out reader opens the Daily Debrief tab today
     const reader = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = reader.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();

@@ -1,6 +1,6 @@
 // 304-DD-16 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-16 A day nobody approves,
 // for the reader. Given after 07:00 today's edition still a draft and yesterday's approved, when a signed-out reader
-// opens the Briefing tab, then the note Today's edition is not out yet. shows above yesterday's edition with
+// opens the Daily Debrief tab, then the note Today's edition is not out yet. shows above yesterday's edition with
 // yesterday's date and nothing of today's draft shows. Settlement D-2: the seed debrief-day as it is seeded (today a
 // draft, yesterday approved); D-3: yesterday's edition is asserted first, so the never-shown check reads a drawn
 // edition; D-4: no clock is set, the run starts after 07:00 Tallinn by the server clock.
@@ -34,10 +34,10 @@ test(
     const draftTitles = (await storiesOf(owner, today)).map((story) => String(story.title));
     const yesterdayTitles = (await storiesOf(owner, yesterday)).map((story) => String(story.title));
 
-    // When: a signed-out reader opens the Briefing tab
+    // When: a signed-out reader opens the Daily Debrief tab
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();

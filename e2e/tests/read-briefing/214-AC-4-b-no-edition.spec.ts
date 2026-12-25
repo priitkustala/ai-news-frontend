@@ -1,6 +1,6 @@
 // 214-AC-4-b (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-4, second half.
 // Given a backend copy with no published edition at all (the seed 40g holds no edition), when the reader taps
-// Briefing, then the note Today's edition is not out yet. shows alone: no story and no error state.
+// Daily Debrief, then the note Today's edition is not out yet. shows alone: no story and no error state.
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
@@ -14,9 +14,9 @@ test(
     seed('40g', run);
     await page.goto('/');
 
-    // When: the reader taps Briefing
+    // When: the reader taps Daily Debrief
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(tab, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await tab.tap();
 
     // Then: the note alone, read from a settled panel (no loading state), no story and no error state

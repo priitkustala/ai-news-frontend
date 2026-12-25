@@ -1,6 +1,6 @@
 // 304-DD-21 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-21 One edition a day for
 // every reader. Given a signed-in reader and a signed-out reader, neither with a source switched off, and today's
-// approved edition after 07:00, when each opens the Briefing tab, then both see the same date, the same ticker lines
+// approved edition after 07:00, when each opens the Daily Debrief tab, then both see the same date, the same ticker lines
 // and the same stories in the same order; the two lists of story titles and ticker lines are equal and non-empty.
 // Settlement D-2: today's draft of the seed debrief-day approved by approve_edition as the owner; D-4: no clock is set,
 // the run starts after 07:00 Tallinn by the server clock. The signed-in reader is the seeded persona second-user.
@@ -13,13 +13,13 @@ import { seed } from '../../support/job';
 
 type Reading = { date: string; ticker: string[]; titles: string[] };
 
-// What a reader of a browser state reads on the Briefing tab: the date, the ticker lines and the story titles.
+// What a reader of a browser state reads on the Daily Debrief tab: the date, the ticker lines and the story titles.
 async function readBriefing(browser: Browser, storageState: BrowserContextOptions['storageState'], who: string): Promise<Reading> {
   const context = await browser.newContext({ storageState });
   const page = await context.newPage();
   await page.goto('/');
   const tab = page.getByTestId('nav-briefing');
-  await expect(tab, `${who}: the Briefing tab`).toBeVisible();
+  await expect(tab, `${who}: the Daily Debrief tab`).toBeVisible();
   await tab.tap();
   const panel = page.getByTestId('briefing-panel');
   await expect(panel, `${who}: the Briefing panel`).toBeVisible();
@@ -46,7 +46,7 @@ test(
     const readerFile = test.info().outputPath('second-user-state.json');
     signInPersona('second-user', readerFile);
 
-    // When: each opens the Briefing tab
+    // When: each opens the Daily Debrief tab
     const signedOut = await readBriefing(browser, { cookies: [], origins: [] }, 'the signed-out reader');
     const signedIn = await readBriefing(browser, readerFile, 'second-user');
 

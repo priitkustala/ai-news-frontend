@@ -1,6 +1,6 @@
 // 304-DD-13 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-13 Published at 07:00.
 // Given a signed-out reader and an edition approved for today, when 07:00 Europe/Tallinn has passed and the reader
-// opens the Briefing tab, then today's edition shows with today's date and no note. Settlement D-2: the edition is
+// opens the Daily Debrief tab, then today's edition shows with today's date and no note. Settlement D-2: the edition is
 // the today draft of the seed debrief-day, approved by approve_edition as the owner; D-4: publication follows the
 // server clock, and the reader's page clock is set to 07:05 Tallinn of today because the criterion names the time.
 import { test, expect } from '@playwright/test';
@@ -39,10 +39,10 @@ test(
     expect(titles.every((title) => title.startsWith(`${run} today story`)), 'the stories of the today edition of the run').toBe(true);
     await page.clock.setFixedTime(tallinnFivePastSeven(today));
 
-    // When: the signed-out reader opens the Briefing tab
+    // When: the signed-out reader opens the Daily Debrief tab
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();

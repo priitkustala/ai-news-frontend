@@ -1,6 +1,6 @@
 // 304-DD-14 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-14 Approved late shows at
 // once. Given a signed-out reader at 09:00 Europe/Tallinn and a draft for today that the editor approves at that time
-// on the editor page, when the reader opens the Briefing tab after the approval, then today's edition shows with
+// on the editor page, when the reader opens the Daily Debrief tab after the approval, then today's edition shows with
 // today's date and no note. Settlement D-1 and D-2: the draft is the today draft of the seed debrief-day; D-4: the
 // reader's page clock is set to 09:00 Tallinn of today because the criterion names the time; the server clock decides
 // publication. Control (D-3): before the approval the same reader sees yesterday's edition with the note.
@@ -28,11 +28,11 @@ function tallinnNine(date: string): number {
   return nine!;
 }
 
-// Opens the app and taps Briefing; returns the panel once its 3 stories show.
+// Opens the app and taps Daily Debrief; returns the panel once its 3 stories show.
 async function openBriefing(page: Page, step: string) {
   await page.goto('/');
   const tab = page.getByTestId('nav-briefing');
-  await expect(tab, `${step}: the Briefing tab`).toBeVisible();
+  await expect(tab, `${step}: the Daily Debrief tab`).toBeVisible();
   await tab.tap();
   const panel = page.getByTestId('briefing-panel');
   await expect(panel, `${step}: the Briefing panel`).toBeVisible();
@@ -67,7 +67,7 @@ test(
     expect((await editionOf(owner, today)).status, "today's edition is approved").toBe('approved');
     await expect(edition.getByTestId('editor-edition-state').locator('..'), 'the state line names no 07:00 (F-304-2)').toHaveText(/^Published\.\s*Readers have it\.$/);
 
-    // When: the reader opens the Briefing tab after the approval
+    // When: the reader opens the Daily Debrief tab after the approval
     const after = await openBriefing(reader, 'after the approval');
 
     // Then: today's edition with today's date and no note

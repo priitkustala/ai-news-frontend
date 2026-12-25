@@ -1,8 +1,8 @@
 // 304-AS-3 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, added scope (Decisions row 2125), point 3
 // Edit any day. Given the published edition of yesterday (the seed debrief-day: yesterday approved, its 07:00 passed),
-// when the owner opens it on the editor page, changes story 1 and saves, then a signed-out reader on the Briefing tab
+// when the owner opens it on the editor page, changes story 1 and saves, then a signed-out reader on the Daily Debrief tab
 // sees the change as story 1 of yesterday. The editor offers the texts What happened, Why it matters and Your move of a
-// story, not its title, so the change is the What happened of story 1, which the Briefing tab shows under the title.
+// story, not its title, so the change is the What happened of story 1, which the Daily Debrief tab shows under the title.
 import { test, expect } from '../../support/session';
 import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
@@ -40,12 +40,12 @@ test(
     await expect(first.getByTestId('editor-story-save'), 'the save closes the story').toHaveCount(0);
     await expect(first.getByTestId('editor-story-what'), 'the saved text').toHaveText(corrected);
 
-    // Then: a signed-out reader on the Briefing tab sees the corrected text as story 1 of yesterday
+    // Then: a signed-out reader on the Daily Debrief tab sees the corrected text as story 1 of yesterday
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const reader = await context.newPage();
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
-    await expect(tab, 'the Briefing tab').toBeVisible();
+    await expect(tab, 'the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = reader.getByTestId('briefing-panel');
     await expect(panel, 'the Briefing panel').toBeVisible();

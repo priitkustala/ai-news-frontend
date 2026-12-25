@@ -1,6 +1,6 @@
 // 214-AC-2 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-2.
 // Given a reader on the app and the seed radarnik-edition (yesterday's edition, published at 07:00 Tallinn, with
-// its 2 ticker lines and 6 stories), when the reader taps Briefing, then the name Radarnik, yesterday's edition date,
+// its 2 ticker lines and 6 stories), when the reader taps Daily Debrief, then the name Radarnik, yesterday's edition date,
 // the ticker and the whole lead headline show without scrolling, and the 6 stories follow in edition order, each
 // with its category on its metadata line.
 import { test, expect } from '@playwright/test';
@@ -33,7 +33,7 @@ function shown(date: string): string {
 }
 
 test(
-  '214-AC-2: the reader taps Briefing and reads the edition of the day with its ticker and 6 stories in order',
+  '214-AC-2: the reader taps Daily Debrief and reads the edition of the day with its ticker and 6 stories in order',
   { tag: ['@journey-read-briefing', '@surface-app', '@story-214'] },
   async ({ page }) => {
     // Given: yesterday's edition of the run (radarnik-edition), the Tallinn yesterday read at the start
@@ -42,9 +42,9 @@ test(
     seed('radarnik-edition', run);
     await page.goto('/');
 
-    // When: the reader taps Briefing
+    // When: the reader taps Daily Debrief
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(tab, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await tab.tap();
 
     // Then: the name Radarnik, yesterday's date, the ticker with its 2 lines

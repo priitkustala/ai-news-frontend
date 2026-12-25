@@ -11,7 +11,7 @@ import { seed } from '../../support/job';
 const SYSTEM_STACK = '-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif';
 
 // The v1 text and background colours (design/ai-news-app/v1, Colours and contrast pairs); the ticker pair
-// #1A1C21 on #EEF2FB and the Live label #1F4FD1 among them.
+// #1A1C21 on #EEF2FB and #1F4FD1, the colour of the selected tab and of a link, among them.
 const V1_COLOURS = [
   '#1A1C21', '#3D424C', '#545A66', '#1F4FD1', '#FFFFFF', '#6B3FA0', '#0B6E5E', '#A5470B', '#4A5363',
   '#7A1414', '#FDECEC', '#5C3F00', '#FFF1C7', '#8A2E00', '#FFE6DA', '#EEF2FB', '#F4F5F7',
@@ -48,7 +48,7 @@ test(
     seed('radarnik-edition', run);
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(tab, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await tab.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'first unmet step (214): the Briefing panel').toBeVisible();

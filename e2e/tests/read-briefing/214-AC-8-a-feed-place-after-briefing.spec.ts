@@ -2,7 +2,7 @@
 // unchanged: the feed keeps its place behind another tab), evaluation finding F-214-01 of round 1 (SERIOUS),
 // reproduced before its repair (regression contract, Test integrity).
 // Given a visitor's feed longer than two screens (seed AC-12), scrolled until a named item far down the feed is at
-// the top part of the screen, when the visitor taps Briefing, then Feed, then the same item is in view again and the
+// the top part of the screen, when the visitor taps Daily Debrief, then Feed, then the same item is in view again and the
 // feed's scroll position is within 2 pixels of the one read before leaving.
 import { test, expect, type Page } from '@playwright/test';
 import { runMarker } from '../../support/env';
@@ -26,7 +26,7 @@ async function scrollToFarItem(page: Page): Promise<{ index: number; place: numb
 }
 
 test(
-  '214-AC-8-a: a visitor returns from Briefing to the feed at the same place',
+  '214-AC-8-a: a visitor returns from Daily Debrief to the feed at the same place',
   { tag: ['@journey-read-briefing', '@surface-app', '@story-214'] },
   async ({ page }) => {
     // Given: a feed longer than two screens, scrolled until a named item far down is at the top part of the screen
@@ -47,7 +47,7 @@ test(
     expect(before!.y, 'prerequisite: the far item stands in the top part of the screen').toBeGreaterThanOrEqual(0);
     expect(before!.y, 'prerequisite: the far item stands in the top part of the screen').toBeLessThan(screen / 2);
 
-    // When: the visitor taps Briefing, then Feed
+    // When: the visitor taps Daily Debrief, then Feed
     await page.getByTestId('nav-briefing').tap();
     await expect(page.getByTestId('briefing-panel'), 'prerequisite (214): the Briefing panel').toBeVisible();
     await page.getByTestId('nav-feed').tap();

@@ -1,5 +1,5 @@
 // 214-AC-3 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-3.
-// Given the phone clock set two days ahead and the seed radarnik-edition, when the reader taps Briefing, then the
+// Given the phone clock set two days ahead and the seed radarnik-edition, when the reader taps Daily Debrief, then the
 // edition shown is the same newest published one with its own date (the Tallinn yesterday of the real clock) and the
 // same lead headline.
 import { test, expect } from '@playwright/test';
@@ -35,9 +35,9 @@ test(
     seed('radarnik-edition', run);
     await page.goto('/');
 
-    // When: the reader taps Briefing
+    // When: the reader taps Daily Debrief
     const tab = page.getByTestId('nav-briefing');
-    await expect(tab, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(tab, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await tab.tap();
 
     // Then: the same edition with its own date and the same lead headline
