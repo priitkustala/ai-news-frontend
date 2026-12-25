@@ -65,6 +65,7 @@ test(
     await page.getByTestId('editor-approve').click();
     await expect(page.getByTestId('editor-approve'), 'the Approve control is gone').toHaveCount(0);
     expect((await editionOf(owner, today)).status, "today's edition is approved").toBe('approved');
+    await expect(edition.getByTestId('editor-edition-state').locator('..'), 'the state line names no 07:00 (F-304-2)').toHaveText(/^Published\.\s*Readers have it\.$/);
 
     // When: the reader opens the Briefing tab after the approval
     const after = await openBriefing(reader, 'after the approval');

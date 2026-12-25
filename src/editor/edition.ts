@@ -31,7 +31,7 @@ const STATE_TEXT: Record<DayState, [string, string]> = {
   Draft: ['Draft.', 'Out at 07:00 on its date once approved.'],
   'Not approved': ['Draft.', 'Not approved: out at 12:00 with its draft.'],
   'Approved, out at 07:00': ['Approved, out at 07:00.', 'Readers see it from 07:00 on its date. You can take it back to draft until then.'],
-  Published: ['Published.', 'Readers have it since 07:00 on its date.'],
+  Published: ['Published.', 'Readers have it.'],
 };
 
 // The empty texts of a date with no edition, as the item words them (D-1): the next date, and any other date.
