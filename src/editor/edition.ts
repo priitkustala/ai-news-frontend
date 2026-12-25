@@ -7,10 +7,15 @@
 // A refused save or approval shows the server's message and keeps what was typed; a network failure of a save says
 // so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with one
 // line that says the page shows what is stored now and never that nothing was changed (failureNote).
+// The text fields of a story and every ticker line have the text tools above them (./tools.ts), and their closed texts
+// are drawn with their marks (src/marks.ts); the ticker starts with its lines, with no label (priitkustala/ai-news#304,
+// owner corrections OC-2 and OC-3, Decisions rows 2281 and 2284).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
+import { markedNodes, styleMarks } from '../marks.js';
 import { approve, backToDraft, NOT_COMPLETED, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, STORED_NOW, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type Failure, type StoryText } from './data.js';
 import { dayState, type DayState } from './days.js';
+import { toolbar } from './tools.js';
 
 // What the editor of a date needs: the client, the date, the next date and the instant the states are read at, the
 // edition read (undefined: none), and reload, which reads the edition again and draws it with a note line, or shows
@@ -67,6 +72,13 @@ function field(value: string, testid: string, label: string): HTMLTextAreaElemen
   const area = el('textarea', { class: 'editor-field', rows: '2', 'data-testid': testid, 'aria-label': label });
   area.value = value;
   return area;
+}
+
+// A text with its marks drawn, in a div with the testid of the text.
+function marked(text: string, testid: string): HTMLElement {
+  const box = el('div', { 'data-testid': testid }, ...markedNodes(text));
+  styleMarks(box);
+  return box;
 }
 
 function show(line: HTMLElement, message: string): void {
@@ -130,17 +142,16 @@ function stateLine(state: DayState): HTMLElement {
 
 function tickerLines(lines: string[]): HTMLElement[] {
   if (lines.length === 0) return [el('p', { class: 'text-muted-foreground' }, 'No ticker lines.')];
-  return lines.map((line) => el('p', { 'data-testid': 'editor-ticker-line' }, line));
+  return lines.map((line) => marked(line, 'editor-ticker-line'));
 }
 
-// The ticker: its lines, and where editable Edit, which opens one field per line and one for a new line; Save keeps the
-// lines that are not blank.
+// The ticker: its lines, and where editable Edit, which opens one field per line and one for a new line, each with the
+// text tools above it; Save keeps the lines that are not blank.
 function tickerBlock(edition: EditorEdition, editable: boolean, ctx: EditionContext, error: HTMLElement): HTMLElement {
   const block = el('div', { class: 'editor-ticker', 'data-testid': 'editor-ticker' });
-  const live = () => el('p', { class: 'text-xs font-bold text-primary' }, 'Live');
   const draw = (): void => {
     const edit = editable ? [el('div', { class: 'editor-row' }, control('Edit', 'editor-ticker-edit', open))] : [];
-    block.replaceChildren(live(), ...tickerLines(edition.ticker), ...edit);
+    block.replaceChildren(...tickerLines(edition.ticker), ...edit);
   };
   const open = (): void => {
     const fields = [...edition.ticker, ''].map((line, index) => field(line, 'editor-ticker-line', `Ticker line ${index + 1}`));
@@ -151,7 +162,7 @@ function tickerBlock(edition: EditorEdition, editable: boolean, ctx: EditionCont
       edition.ticker = lines;
       draw();
     });
-    block.replaceChildren(live(), ...fields, el('div', { class: 'editor-row' }, save, control('Cancel', 'editor-ticker-cancel', draw)));
+    block.replaceChildren(...fields.flatMap((area) => [toolbar(area), area]), el('div', { class: 'editor-row' }, save, control('Cancel', 'editor-ticker-cancel', draw)));
   };
   draw();
   return block;
@@ -212,7 +223,7 @@ function storyControls(story: EditorStory, edition: EditorEdition, ctx: EditionC
 
 // A closed story: every field as text, its link, and where editable its controls.
 function closedStory(story: EditorStory, edition: EditorEdition, editable: boolean, ctx: EditionContext, error: HTMLElement, open: () => void): HTMLElement[] {
-  const texts = TEXTS.flatMap(([key, name, testid]) => [label(name), el('p', { 'data-testid': testid }, story[key])]);
+  const texts = TEXTS.flatMap(([key, name, testid]) => [label(name), marked(story[key], testid)]);
   const controls = editable ? [storyControls(story, edition, ctx, error, open)] : [];
   return [storyHead(story), el('p', { class: 'editor-title', 'data-testid': 'editor-story-title' }, story.title), ...texts, el('div', { class: 'editor-row' }, original(story)), ...controls];
 }
@@ -229,7 +240,7 @@ function openStory(story: EditorStory, client: SupabaseClient, close: () => void
     Object.assign(story, texts);
     close();
   });
-  const inputs = fields.flatMap(([, name, area]) => [label(name), area]);
+  const inputs = fields.flatMap(([, name, area]) => [label(name), toolbar(area), area]);
   return [storyHead(story), el('p', { class: 'editor-title', 'data-testid': 'editor-story-title' }, story.title), ...inputs, error, el('div', { class: 'editor-row' }, save, control('Cancel', 'editor-story-cancel', close), original(story))];
 }
 
