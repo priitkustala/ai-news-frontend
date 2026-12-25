@@ -1,6 +1,7 @@
 // The day list of the editor page (priitkustala/ai-news#303, mockup 01): the next date, today and the three days
 // before, by the Europe/Tallinn date, each with the state of its edition against the 07:00 Europe/Tallinn publish time
-// of its date and, for a date with an edition, its words against the limit (./words.ts).
+// of its date (12:00 for a draft nobody approved, priitkustala/ai-news#304 added scope, Decisions row 2125) and, for a
+// date with an edition, its words against the limit (./words.ts).
 import { el } from '../dom.js';
 import type { EditorEdition } from './data.js';
 import { editionWords, WORD_LIMIT } from './words.js';
@@ -42,12 +43,25 @@ export function outMoment(date: string): number {
   return guess - (wallClock(guess) - guess);
 }
 
-// The state of a date: no edition (the next date is the one the job drafts), or its edition before or after 07:00.
+// The instant of 12:00 Europe/Tallinn of a date, when a draft of that date nobody approved is out with its drafted
+// content (priitkustala/ai-news#304 added scope, Decisions row 2125, point 1).
+export function noonMoment(date: string): number {
+  const guess = Date.parse(`${date}T12:00:00Z`);
+  return guess - (wallClock(guess) - guess);
+}
+
+// The state of a draft: Draft before 07:00 of its date, Not approved from 07:00 to 12:00, Published from 12:00.
+function draftState(date: string, now: number): DayState {
+  if (now >= noonMoment(date)) return 'Published';
+  return now >= outMoment(date) ? 'Not approved' : 'Draft';
+}
+
+// The state of a date: no edition (the next date is the one the job drafts), a draft (draftState), or its approved
+// edition before or after 07:00.
 export function dayState(date: string, edition: EditorEdition | undefined, next: string, now: number): DayState {
   if (!edition) return date === next ? 'No draft yet' : 'No edition';
-  const out = now >= outMoment(date);
-  if (edition.status === 'draft') return out ? 'Not approved' : 'Draft';
-  return out ? 'Published' : 'Approved, out at 07:00';
+  if (edition.status === 'draft') return draftState(date, now);
+  return now >= outMoment(date) ? 'Published' : 'Approved, out at 07:00';
 }
 
 // A date as the editor's headings show it: Wednesday 23 December 2026.
