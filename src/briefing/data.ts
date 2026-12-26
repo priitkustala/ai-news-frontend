@@ -1,6 +1,7 @@
 // The reading of the Briefing tab (priitkustala/ai-news#214, ED-2): the newest published Radarnik edition from
 // the view edition_published of ai-news-backend (migration 0019, priitkustala/ai-news#213), which shows only
-// approved editions whose 07:00 Europe/Tallinn publish time has passed. Every row passes one schema,
+// approved editions whose publish time (publish_time of the settings row, in its time_zone) has passed; the app's own
+// copy of those settings is src/settings.ts (priitkustala/ai-news#304, Decisions row 2345). Every row passes one schema,
 // parseEditionRow, which refuses a row missing a required column and names it (code-quality rule 1). A successful
 // read is kept on the device (src/offline); a failed one chooses offline or error as the feed's first read does
 // (src/feed/data.ts, S-19), with the kept copy. Each story holds its three parts What happened, Why it matters and Your
