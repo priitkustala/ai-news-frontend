@@ -2,9 +2,10 @@
 // no hardcoded values; Decisions rows 2321, 2322 and 2345), the one place they read them from. The four settings of the
 // debrief day come with the build (src/config, from config.js of scripts/build.mjs), never from the database: no
 // visitor reads the settings row, so the app keeps this copy, and the scenario 304-CFG-3 keeps it equal to the row.
-// The two parameters below are the app's own, each with its reason. The limit of src/marks.ts is not here: that module
-// and src/editor/words.ts are loaded by test/marks.test.mjs without a page, where src/config cannot be read.
+// The frontend-only parameters stand in src/parameters.ts and are handed on here under their names; src/marks.ts reads
+// its limit from that module itself, since test/marks.test.mjs loads it without a page, where src/config cannot be read.
 import { editionConfig } from './config/index.js';
+import { EDITOR_DAYS_AHEAD, EDITOR_DAYS_BEFORE, MARKS_PLAIN_LIMIT } from './parameters.js';
 
 const edition = editionConfig();
 
@@ -17,7 +18,5 @@ export const TIME_ZONE = edition.time_zone;
 // The words a reader sees of one edition at most (the rule approve_edition counts by).
 export const WORD_LIMIT = edition.word_limit;
 
-// The day list shows the next date: the one date the daily job drafts.
-export const EDITOR_DAYS_AHEAD = 1;
-// The day list shows three days before today: the editions an owner may still correct after they are out.
-export const EDITOR_DAYS_BEFORE = 3;
+// The days of the day list after and before today, and the limit of a text read for marks, from src/parameters.ts.
+export { EDITOR_DAYS_AHEAD, EDITOR_DAYS_BEFORE, MARKS_PLAIN_LIMIT };

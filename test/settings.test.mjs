@@ -5,6 +5,7 @@
 // values come from a build of a fresh folder, never from a copy here. Each test compiles src with the tsc of
 // node_modules into a fresh folder under test, and runs the build script of that folder on the folder alone, with an
 // explicit environment and invented values only; nothing here reaches the network; the folder is removed at its end.
+// The frontend-only parameters of src/parameters.ts load without a window and src/settings.ts hands on the same.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -124,6 +125,23 @@ test('S6 editionConfig refuses a word limit that is not a positive whole number 
     const binding = await built(folder);
     for (const word_limit of [0, -binding.word_limit, binding.word_limit + 0.5, String(binding.word_limit)]) {
       await assert.rejects(readEdition(folder, { ...binding, word_limit }), /config: word_limit /, JSON.stringify(word_limit));
+    }
+  });
+});
+
+test('S7 the frontend-only parameters load without a window, are positive whole numbers, and src/settings.ts gives the same', async () => {
+  await inFolder(async (folder) => {
+    const names = ['MARKS_PLAIN_LIMIT', 'EDITOR_DAYS_AHEAD', 'EDITOR_DAYS_BEFORE'];
+    assert.equal(globalThis.window, undefined, 'no window while src/parameters.ts loads');
+    const parameters = await import(pathToFileURL(join(folder, 'dist', 'parameters.js')).href);
+    assert.deepEqual(Object.keys(parameters).sort(), [...names].sort());
+    for (const name of names) assert.ok(Number.isInteger(parameters[name]) && parameters[name] > 0, `${name} is a positive whole number`);
+    globalThis.window = { AI_NEWS_CONFIG: await built(folder) };
+    try {
+      const settings = await import(pathToFileURL(join(folder, 'dist', 'settings.js')).href);
+      for (const name of names) assert.equal(settings[name], parameters[name], name);
+    } finally {
+      delete globalThis.window;
     }
   });
 });

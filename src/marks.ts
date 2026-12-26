@@ -5,11 +5,12 @@
 // parentheses is a link, the address only http or https and free of white space, double quote, single quote, angle
 // bracket, parenthesis and backslash. Bold and italic may hold each other and a link; a link text may hold bold and
 // italic, never a link. Every other character, and every mark not closed on its line, shows as typed; other lines are
-// joined by a line break. A text over LIMIT characters is shown whole as plain text. The reading is linear in its
-// input: each bracket is looked up in tables made in one pass of its line, and at most one bold and one italic are
-// open at a time. markedNodes builds only elements and text nodes, never markup from a string, and sets on a link only
-// its checked address, target _blank and rel noopener noreferrer; styleMarks then gives a link and a list the fixed
-// classes of the screens.
+// joined by a line break. A text over MARKS_PLAIN_LIMIT characters (src/parameters.ts) is shown whole as plain text.
+// The reading is linear in its input: each bracket is looked up in tables made in one pass of its line, and at most
+// one bold and one italic are open at a time. markedNodes builds only elements and text nodes, never markup from a
+// string, and sets on a link only its checked address, target _blank and rel noopener noreferrer; styleMarks then
+// gives a link and a list the fixed classes of the screens.
+import { MARKS_PLAIN_LIMIT } from './parameters.js';
 
 export type MarkNode =
   | { kind: 'text'; text: string }
@@ -17,7 +18,6 @@ export type MarkNode =
   | { kind: 'link'; href: string; children: MarkNode[] }
   | { kind: 'break' };
 
-const LIMIT = 20_000;
 const ADDRESS = /^https?:\/\/./;
 const NOT_ADDRESS = /[\s"'<>()\\]/;
 const BULLET = '- ';
@@ -123,7 +123,7 @@ function lineNodes(line: string): MarkNode[] {
 
 // The reading of a text into its nodes: lists of bullet lines, and other lines joined by a break.
 export function parseMarks(text: string): MarkNode[] {
-  if (text.length > LIMIT) return [{ kind: 'text', text }];
+  if (text.length > MARKS_PLAIN_LIMIT) return [{ kind: 'text', text }];
   const nodes: MarkNode[] = [];
   let previous: 'none' | 'line' | 'list' = 'none';
   for (const line of text.split(/\r?\n/)) {
