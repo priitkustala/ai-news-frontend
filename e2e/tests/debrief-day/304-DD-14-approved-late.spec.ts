@@ -1,13 +1,18 @@
 // 304-DD-14 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-14 Approved late shows at
-// once. Given a signed-out reader at 09:00 Europe/Tallinn and a draft for today that the editor approves at that time
-// on the editor page, when the reader opens the Daily Debrief tab after the approval, then today's edition shows with
-// today's date and no note. Settlement D-1 and D-2: the draft is the today draft of the seed debrief-day; D-4: the
-// reader's page clock is set to 09:00 Tallinn of today because the criterion names the time; the server clock decides
-// publication. Control (D-3): before the approval the same reader sees yesterday's edition with the note.
+// once. Given a signed-out reader at a time past the publish hour and before the draft hour of today (the criterion
+// names a time between the two; here the middle of the two hours of the settings row in its time_zone) and a draft for
+// today that the editor approves at that time on the editor page, when the reader
+// opens the Daily Debrief tab after the approval, then today's edition shows with today's date and no note. Settlement
+// D-1 and D-2: the draft is the today draft of the seed debrief-day; D-4: the reader's page clock is set to that time
+// of today because the criterion names a time; the server clock decides publication. Control (D-3): before the
+// approval the same reader sees yesterday's edition with the note. Changed by priitkustala/ai-news#304, the added scope
+// of 2026-12-25 on no hardcoded values: the hours and the zone are read from the settings row
+// (support/edition-settings.ts) and both pages run with them.
 import { test, expect } from '../../support/session';
 import type { Page } from '@playwright/test';
 import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
+import { instantOf, hourText, useEditionSettings, type EditionSettings } from '../../support/edition-settings';
 import { editionOf, openEditorDate, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
 
@@ -20,12 +25,11 @@ function shown(date: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`;
 }
 
-// 09:00 Europe/Tallinn of the date (UTC+2 or UTC+3), as an instant in milliseconds.
-function tallinnNine(date: string): number {
-  const hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Tallinn', hour: '2-digit', hourCycle: 'h23' });
-  const nine = ['06', '07'].map((utc) => Date.parse(`${date}T${utc}:00:00Z`)).find((at) => hour.format(new Date(at)) === '09');
-  expect(nine, `09:00 Tallinn of ${date}`).toBeDefined();
-  return nine!;
+// The middle of the publish hour and the draft hour of the date in time_zone of the settings row, as an instant in
+// milliseconds: past the publish hour, before the draft hour.
+function lateMorning(settings: EditionSettings, date: string): number {
+  const publish = instantOf(settings, date, settings.publish_time);
+  return publish + (instantOf(settings, date, settings.draft_time) - publish) / 2;
 }
 
 // Opens the app and taps Daily Debrief; returns the panel once its 3 stories show.
@@ -41,10 +45,10 @@ async function openBriefing(page: Page, step: string) {
 }
 
 test(
-  "304-DD-14: today's draft approved at 09:00 on the editor page shows to the signed-out reader at once, with no note",
+  "304-DD-14: today's draft approved after the publish hour on the editor page shows to the signed-out reader at once, with no note",
   { tag: ['@journey-debrief-day', '@surface-app', '@story-304', '@DD-14'] },
   async ({ page, browser, request }) => {
-    // Given: today's draft of the run and a signed-out reader at 09:00 Tallinn of today
+    // Given: today's draft of the run and a signed-out reader between the publish hour and the draft hour of today
     const run = runMarker();
     seed('debrief-day', run);
     const owner = { request, token: signInOwner() };
@@ -52,7 +56,8 @@ test(
     const yesterday = tallinnDate(-1);
     expect((await editionOf(owner, today)).status, 'today holds a draft').toBe('draft');
     const reader = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
-    await reader.clock.setFixedTime(tallinnNine(today));
+    const settings = await useEditionSettings(reader);
+    await reader.clock.setFixedTime(lateMorning(settings, today));
 
     // Control: before the approval the reader sees yesterday's edition with the note
     const before = await openBriefing(reader, 'control');
@@ -65,7 +70,7 @@ test(
     await page.getByTestId('editor-approve').click();
     await expect(page.getByTestId('editor-approve'), 'the Approve control is gone').toHaveCount(0);
     expect((await editionOf(owner, today)).status, "today's edition is approved").toBe('approved');
-    await expect(edition.getByTestId('editor-edition-state').locator('..'), 'the state line names no 07:00 (F-304-2)').toHaveText(/^Published\.\s*Readers have it\.$/);
+    await expect(edition.getByTestId('editor-edition-state').locator('..'), `the state line names no publish hour ${hourText(settings.publish_time)} (F-304-2)`).toHaveText(/^Published\.\s*Readers have it\.$/);
 
     // When: the reader opens the Daily Debrief tab after the approval
     const after = await openBriefing(reader, 'after the approval');

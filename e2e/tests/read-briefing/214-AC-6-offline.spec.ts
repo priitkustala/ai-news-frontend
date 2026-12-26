@@ -4,6 +4,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // The 6 stories of the run in edition order.
 async function expectStories(panel: Locator, run: string, step: string): Promise<void> {
@@ -23,6 +24,7 @@ test(
     // Given: the edition read once
     const run = runMarker();
     seed('radarnik-edition', run);
+    await useEditionSettings(page);
     await page.goto('/');
     const briefing = page.getByTestId('nav-briefing');
     await expect(briefing, 'first unmet step (214): the Daily Debrief tab').toBeVisible();

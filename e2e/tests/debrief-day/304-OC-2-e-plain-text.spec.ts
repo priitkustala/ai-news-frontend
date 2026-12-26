@@ -12,6 +12,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { dayRow, editionOf, openEditorDate, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // What would run if a text were drawn as markup: a script, an image that fails, a javascript address.
 const UNSAFE = 'script, img, a[href^="javascript"]';
@@ -33,6 +34,7 @@ test(
     const owner = { request, token: signInOwner() };
     const yesterday = tallinnDate(-1);
     expect((await editionOf(owner, yesterday)).status, 'yesterday is approved').toBe('approved');
+    await useEditionSettings(page);
     await page.goto('/#editor');
     await expect(dayRow(page, yesterday).getByTestId('editor-day-state'), 'yesterday reads Published').toHaveText('Published');
     const edition = await openEditorDate(page, yesterday);
@@ -66,6 +68,7 @@ test(
     // Then: a signed-out reader on the Daily Debrief tab sees the text as typed and inert
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const reader = await context.newPage();
+    await useEditionSettings(reader);
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
     await expect(tab, 'the Daily Debrief tab').toBeVisible();

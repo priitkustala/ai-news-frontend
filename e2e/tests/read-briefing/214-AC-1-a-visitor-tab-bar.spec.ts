@@ -4,6 +4,7 @@
 // Given a browser with no stored session, when the visitor opens the app, then the Feed tab is the current tab
 // and the tab bar shows Feed then Daily Debrief, each at least 44 by 44, and no Bookmarks tab.
 import { test, expect } from '@playwright/test';
+import { useEditionSettings } from '../../support/edition-settings';
 
 test(
   '214-AC-1-a: a visitor opens the app on the Feed tab with the tabs Feed and Daily Debrief',
@@ -11,6 +12,7 @@ test(
   async ({ page }) => {
     // Given: no stored session (a fresh browser context)
     // When: the visitor opens the app
+    await useEditionSettings(page);
     await page.goto('/');
 
     // Then: Feed is current, the bar shows Feed then Daily Debrief, each at least 44 by 44, and no Bookmarks tab

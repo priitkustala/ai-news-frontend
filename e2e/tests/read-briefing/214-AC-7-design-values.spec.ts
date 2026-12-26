@@ -6,6 +6,7 @@
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // The system font stack of src/styles.css and design/ai-news-app/v1 (Type scale), compared without quotes or spaces.
 const SYSTEM_STACK = '-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif';
@@ -46,6 +47,7 @@ test(
     // Given: the Briefing screen with the edition of the run
     const run = runMarker();
     seed('radarnik-edition', run);
+    await useEditionSettings(page);
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
     await expect(tab, 'first unmet step (214): the Daily Debrief tab').toBeVisible();

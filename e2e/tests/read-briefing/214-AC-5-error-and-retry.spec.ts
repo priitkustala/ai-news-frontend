@@ -6,6 +6,7 @@ import { test, expect, type Locator, type Route } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { dataUrl } from '../../support/data';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // The refusing route must see the data requests: with the client's service worker in control,
 // WebKit's requests bypass page.route (S-09 finding B2, as 4-AC-18-a).
@@ -32,6 +33,7 @@ test(
     // Given: the edition read once
     const run = runMarker();
     seed('radarnik-edition', run);
+    await useEditionSettings(page);
     await page.goto('/');
     const briefing = page.getByTestId('nav-briefing');
     await expect(briefing, 'first unmet step (214): the Daily Debrief tab').toBeVisible();

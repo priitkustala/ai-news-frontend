@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 test(
   '214-AC-4-b: with no published edition the note shows alone and no error',
@@ -12,6 +13,7 @@ test(
     // Given: no edition at all (40g)
     const run = runMarker();
     seed('40g', run);
+    await useEditionSettings(page);
     await page.goto('/');
 
     // When: the reader taps Daily Debrief

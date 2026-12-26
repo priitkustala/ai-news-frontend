@@ -4,23 +4,21 @@
 // and every write must change exactly the rows it names, so a refused or empty write fails the set-up.
 // The seed (radarnik-edition) resets every edition: an approved edition for tomorrow (three stories, one ticker
 // line), an approved edition for yesterday, a draft for the day before yesterday (two stories) and none today, all
-// by the Europe/Tallinn date.
+// by the date in time_zone of the settings row (support/edition-settings.ts, priitkustala/ai-news#304).
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { dataUrl, expectRows, readRelation, type Row } from './data';
+import { readEditionSettings, useEditionSettings, zoneDate } from './edition-settings';
 import { requireEnv } from './env';
 
-const TIME_ZONE = 'Europe/Tallinn';
-
-// The Tallinn date of now, moved by days (1 is tomorrow, the next date the daily job drafts), as YYYY-MM-DD.
+// The date of now in time_zone of the settings row, moved by days (1 is tomorrow, the next date the daily job drafts),
+// as YYYY-MM-DD. The name is kept from #303, when the zone was fixed in the code, so that its callers do not change; the
+// zone is read from the row at each call, after the seed of the scenario has set the run clock (priitkustala/ai-news#304).
 export function tallinnDate(days: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const day = new Date(`${today}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
+  return zoneDate(readEditionSettings(), days);
 }
 
-// The next date: the Tallinn date of tomorrow.
+// The next date: the date of tomorrow in time_zone of the settings row.
 export function nextDate(): string {
   return tallinnDate(1);
 }
@@ -147,7 +145,9 @@ export function dayRow(page: Page, date: string): Locator {
 }
 
 // Opens the editor page at /#editor and the date by its row of the day list; returns the edition editor.
+// The page runs with the four values of the settings row (useEditionSettings), given before its first navigation.
 export async function openEditorDate(page: Page, date: string): Promise<Locator> {
+  await useEditionSettings(page);
   await page.goto('/#editor');
   const day = dayRow(page, date);
   await expect(day, `first unmet step (303): the editor day list holds ${date}`).toBeVisible();

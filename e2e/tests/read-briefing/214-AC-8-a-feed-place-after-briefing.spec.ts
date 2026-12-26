@@ -8,6 +8,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // Scrolls the feed until the farthest item that can stand in the top part of the screen stands there; returns its
 // index (-1 when none), the place read there and the screen height. The visitor's feed cards are shorter than the
@@ -32,6 +33,7 @@ test(
     // Given: a feed longer than two screens, scrolled until a named item far down is at the top part of the screen
     const run = runMarker();
     seed('AC-12', run);
+    await useEditionSettings(page);
     await page.goto('/');
     await itemWithTitle(page, run, 'prerequisite (45, the feed)');
     const length = await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight);

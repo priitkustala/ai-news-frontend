@@ -1,11 +1,14 @@
 // 304-AS-3 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, added scope (Decisions row 2125), point 3
-// Edit any day. Given the published edition of yesterday (the seed debrief-day: yesterday approved, its 07:00 passed),
+// Edit any day. Given the published edition of yesterday (the seed debrief-day: yesterday approved, its publish hour passed),
 // when the owner opens it on the editor page, changes story 1 and saves, then a signed-out reader on the Daily Debrief tab
 // sees the change as story 1 of yesterday. The editor offers the texts What happened, Why it matters and Your move of a
 // story, not its title, so the change is the What happened of story 1, which the Daily Debrief tab shows under the title.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values: the zone and the hours are
+// read from the settings row (support/edition-settings.ts), and each page runs with them.
 import { test, expect } from '../../support/session';
 import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
+import { useEditionSettings } from '../../support/edition-settings';
 import { dayRow, editionOf, openEditorDate, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
 
@@ -27,6 +30,7 @@ test(
     const owner = { request, token: signInOwner() };
     const yesterday = tallinnDate(-1);
     expect((await editionOf(owner, yesterday)).status, 'yesterday is approved').toBe('approved');
+    await useEditionSettings(page);
     await page.goto('/#editor');
     await expect(dayRow(page, yesterday).getByTestId('editor-day-state'), 'yesterday reads Published').toHaveText('Published');
     const corrected = `${run} corrected: what happened in the lead story.`;
@@ -43,6 +47,7 @@ test(
     // Then: a signed-out reader on the Daily Debrief tab sees the corrected text as story 1 of yesterday
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const reader = await context.newPage();
+    await useEditionSettings(reader);
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
     await expect(tab, 'the Daily Debrief tab').toBeVisible();

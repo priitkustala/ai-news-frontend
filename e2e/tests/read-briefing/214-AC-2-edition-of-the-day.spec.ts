@@ -1,9 +1,12 @@
 // 214-AC-2 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-2.
-// Given a reader on the app and the seed radarnik-edition (yesterday's edition, published at 07:00 Tallinn, with
+// Given a reader on the app and the seed radarnik-edition (yesterday's edition, published at the publish hour, with
 // its 2 ticker lines and 6 stories), when the reader taps Daily Debrief, then the name Radarnik, yesterday's edition date,
 // the ticker and the whole lead headline show without scrolling, and the 6 stories follow in edition order, each
 // with its category on its metadata line.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values: yesterday is the date in
+// time_zone of the settings row, read after the seed (support/edition-settings.ts), and the page runs with the row.
 import { test, expect } from '@playwright/test';
+import { useEditionSettings, zoneDate } from '../../support/edition-settings';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 
@@ -18,14 +21,6 @@ const CATEGORY_NAMES: Record<string, string> = {
   other: 'Other',
 };
 
-// The day before the Europe/Tallinn date of the instant, as YYYY-MM-DD.
-function tallinnYesterday(instant: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
-  const day = new Date(`${today}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - 1);
-  return day.toISOString().slice(0, 10);
-}
-
 // A date as the app shows it (shownDate of src/feed/format.ts): "5 Dec 2026".
 function shown(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -36,10 +31,11 @@ test(
   '214-AC-2: the reader taps Daily Debrief and reads the edition of the day with its ticker and 6 stories in order',
   { tag: ['@journey-read-briefing', '@surface-app', '@story-214'] },
   async ({ page }) => {
-    // Given: yesterday's edition of the run (radarnik-edition), the Tallinn yesterday read at the start
-    const yesterday = tallinnYesterday(Date.now());
+    // Given: yesterday's edition of the run (radarnik-edition), yesterday in time_zone of the settings row
+    const start = Date.now();
     const run = runMarker();
     seed('radarnik-edition', run);
+    const yesterday = zoneDate(await useEditionSettings(page), -1, start);
     await page.goto('/');
 
     // When: the reader taps Daily Debrief

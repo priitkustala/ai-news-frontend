@@ -8,6 +8,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { editionOf, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 test(
   '304-OC-4: the tab that read Briefing reads Daily Debrief for a reader and the owner and opens the same screen',
@@ -25,6 +26,7 @@ test(
     // When: a signed-out reader opens the app
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const reader = await context.newPage();
+    await useEditionSettings(reader);
     await reader.goto('/');
 
     // Then: the tab reads Daily Debrief and the tab bar holds no word Briefing
@@ -42,6 +44,7 @@ test(
     await context.close();
 
     // Then: the signed-in owner sees Feed, Daily Debrief and Bookmarks in that order
+    await useEditionSettings(page);
     await page.goto('/');
     const tabs = page.getByRole('navigation', { name: 'Screens' }).locator('[data-testid^="nav-"]');
     await expect(page.getByTestId('nav-bookmarks'), "the owner's tab bar shows Bookmarks").toBeVisible();

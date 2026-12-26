@@ -1,21 +1,16 @@
 // 214-AC-3 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-3.
 // Given the phone clock set two days ahead and the seed radarnik-edition, when the reader taps Daily Debrief, then the
-// edition shown is the same newest published one with its own date (the Tallinn yesterday of the real clock) and the
-// same lead headline.
+// edition shown is the same newest published one with its own date (the yesterday of the real clock in time_zone of
+// the settings row) and the same lead headline.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values: the zone is read from the
+// settings row after the seed (support/edition-settings.ts), and the page runs with the row.
 import { test, expect } from '@playwright/test';
+import { useEditionSettings, zoneDate } from '../../support/edition-settings';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-// The day before the Europe/Tallinn date of the instant, as YYYY-MM-DD.
-function tallinnYesterday(instant: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
-  const day = new Date(`${today}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - 1);
-  return day.toISOString().slice(0, 10);
-}
 
 // A date as the app shows it (shownDate of src/feed/format.ts): "5 Dec 2026".
 function shown(date: string): string {
@@ -29,10 +24,10 @@ test(
   async ({ page }) => {
     // Given: the phone clock two days ahead of now, set before the open; yesterday's edition of the run
     const now = Date.now();
-    const yesterday = tallinnYesterday(now);
     await page.clock.setFixedTime(now + 2 * DAY_MS);
     const run = runMarker();
     seed('radarnik-edition', run);
+    const yesterday = zoneDate(await useEditionSettings(page), -1, now);
     await page.goto('/');
 
     // When: the reader taps Daily Debrief

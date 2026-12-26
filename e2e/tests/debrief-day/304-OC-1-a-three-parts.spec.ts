@@ -9,6 +9,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { approveEdition, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 const PARTS = [
   ['briefing-story-summary', 'what_happened'],
@@ -35,6 +36,7 @@ test(
     }
 
     // When: the signed-out reader opens the Daily Debrief tab
+    await useEditionSettings(page);
     await page.goto('/');
     const tab = page.getByTestId('nav-briefing');
     await expect(tab, 'the Daily Debrief tab').toBeVisible();

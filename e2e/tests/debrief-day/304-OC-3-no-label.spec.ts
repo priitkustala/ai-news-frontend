@@ -9,6 +9,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { editionOf, openEditorDate, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 test(
   '304-OC-3: the ticker of the Daily Debrief tab and of the editor page has no label and starts with its first line',
@@ -27,6 +28,7 @@ test(
     // When: a signed-out reader opens the Daily Debrief tab
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const reader = await context.newPage();
+    await useEditionSettings(reader);
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
     await expect(tab, 'the Daily Debrief tab').toBeVisible();

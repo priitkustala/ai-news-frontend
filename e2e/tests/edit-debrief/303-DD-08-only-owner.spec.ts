@@ -8,6 +8,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { nextDate, openEditorDate, signInPersona, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // A page of a new browser context, with a persona's saved sign-in or none (a visitor).
 async function pageOf(browser: Browser, storageState?: string): Promise<Page> {
@@ -19,6 +20,7 @@ async function pageOf(browser: Browser, storageState?: string): Promise<Page> {
 
 // The reader at /#editor once the page has settled: no editor-story and none of the titles in the page text.
 async function showsNoDraft(page: Page, titles: string[], who: string): Promise<void> {
+  await useEditionSettings(page);
   await page.goto('/#editor');
   const drawn = page.getByTestId('app-name').or(page.getByTestId('editor-days')).filter({ visible: true });
   await expect(drawn.first(), `${who}: the page draws`).toBeVisible();

@@ -3,6 +3,7 @@
 // Given the owner signed in by the development sign-in, when the owner opens the app, then the Feed tab is the
 // current tab and the tab bar shows Feed, Daily Debrief, Bookmarks in that order, each at least 44 by 44.
 import { test, expect } from '../../support/session';
+import { useEditionSettings } from '../../support/edition-settings';
 
 test(
   '214-AC-1-b: the signed-in owner opens the app on the Feed tab with the tabs Feed, Daily Debrief and Bookmarks',
@@ -10,6 +11,7 @@ test(
   async ({ page }) => {
     // Given: the owner's session (the development sign-in of support/session)
     // When: the owner opens the app
+    await useEditionSettings(page);
     await page.goto('/');
     await expect(page.getByTestId('signed-in'), 'prerequisite (51): the signed-in screen').toBeVisible();
 

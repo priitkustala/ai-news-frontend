@@ -8,6 +8,7 @@ import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
 import { editionOf, nextDate, openEditorDate, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -36,6 +37,7 @@ test(
 
     // When: a signed-out reader opens the Daily Debrief tab today
     const reader = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
+    await useEditionSettings(reader);
     await reader.goto('/');
     const tab = reader.getByTestId('nav-briefing');
     await expect(tab, 'the Daily Debrief tab').toBeVisible();

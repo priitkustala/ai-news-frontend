@@ -1,12 +1,15 @@
 // 304-DD-16 (scenario, @surface-app, project iphone): priitkustala/ai-news#304, criterion DD-16 A day nobody approves,
-// for the reader. Given after 07:00 today's edition still a draft and yesterday's approved, when a signed-out reader
+// for the reader. Given after the publish hour today's edition still a draft and yesterday's approved, when a signed-out reader
 // opens the Daily Debrief tab, then the note Today's edition is not out yet. shows above yesterday's edition with
 // yesterday's date and nothing of today's draft shows. Settlement D-2: the seed debrief-day as it is seeded (today a
 // draft, yesterday approved); D-3: yesterday's edition is asserted first, so the never-shown check reads a drawn
-// edition; D-4: no clock is set, the run starts after 07:00 Tallinn by the server clock.
+// edition; D-4: no clock is set: the seed sets the run clock one hour after the publish hour of the settings row.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values: the zone and the hours are
+// read from the settings row (support/edition-settings.ts), and the page runs with them.
 import { test, expect } from '@playwright/test';
 import { signInOwner } from '../../support/data';
 import { runMarker } from '../../support/env';
+import { hourText, useEditionSettings } from '../../support/edition-settings';
 import { editionOf, storiesOf, tallinnDate } from '../../support/editions';
 import { seed } from '../../support/job';
 
@@ -26,6 +29,7 @@ test(
     // Given: today's edition of the run a draft, yesterday's approved
     const run = runMarker();
     seed('debrief-day', run);
+    const settings = await useEditionSettings(page);
     const owner = { request, token: signInOwner() };
     const today = tallinnDate(0);
     const yesterday = tallinnDate(-1);
@@ -45,7 +49,7 @@ test(
     // Then: the note, above yesterday's edition with yesterday's date and its stories
     const note = panel.getByTestId('briefing-note');
     const date = panel.getByTestId('briefing-date');
-    await expect(note, 'the note').toHaveText(NOTE);
+    await expect(note, `the note, after the publish hour ${hourText(settings.publish_time)} in ${settings.time_zone}`).toHaveText(NOTE);
     await expect(date, "yesterday's date").toHaveText(shown(yesterday));
     await expect(panel.getByTestId('briefing-story-title'), "yesterday's stories in edition order").toHaveText(yesterdayTitles);
     const noteBox = await note.boundingBox();
