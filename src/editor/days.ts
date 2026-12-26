@@ -1,73 +1,88 @@
-// The day list of the editor page (priitkustala/ai-news#303, mockup 01): the next date, today and the three days
-// before, by the Europe/Tallinn date, each with the state of its edition against the 07:00 Europe/Tallinn publish time
-// of its date (12:00 for a draft nobody approved, priitkustala/ai-news#304 added scope, Decisions row 2125) and, for a
-// date with an edition, its words against the limit (./words.ts).
+// The day list of the editor page (priitkustala/ai-news#303, mockup 01): the next date, today and the days before, by
+// the date in TIME_ZONE, each with the state of its edition against the PUBLISH_TIME of its date (DRAFT_TIME for a draft
+// nobody approved, priitkustala/ai-news#304 added scope, Decisions row 2125) and, for a date with an edition, its words
+// against WORD_LIMIT (./words.ts counts them). The zone, the hours, the limit and the count of days are the parameters
+// of src/settings.ts (priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values).
 import { el } from '../dom.js';
+import { DRAFT_TIME, EDITOR_DAYS_AHEAD, EDITOR_DAYS_BEFORE, PUBLISH_TIME, TIME_ZONE, WORD_LIMIT } from '../settings.js';
 import type { EditorEdition } from './data.js';
-import { editionWords, WORD_LIMIT } from './words.js';
+import { editionWords } from './words.js';
 
-const ZONE = 'Europe/Tallinn';
 const DAY = 24 * 60 * 60 * 1000;
 
-export type DayState = 'No draft yet' | 'No edition' | 'Draft' | 'Not approved' | 'Approved, out at 07:00' | 'Published';
+export type DayState = 'No draft yet' | 'No edition' | 'Draft' | 'Not approved' | 'Approved' | 'Published';
 
-// The Tallinn date of an instant, as YYYY-MM-DD.
-export function tallinnDate(instant: number): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
+// An hour of the settings (HH:MM:SS) as the editor shows it: HH:MM.
+export function shownHour(time: string): string {
+  return time.slice(0, 5);
+}
+
+// The date of an instant in TIME_ZONE, as YYYY-MM-DD.
+export function editionDate(instant: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
 }
 
 // A date moved by days, as YYYY-MM-DD.
 function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 }
 
-// The dates of the day list at an instant: the next date first, then today and the three days before.
+// The dates of the day list at an instant: the next date first, then today and the days before.
 export function editorDates(instant: number): string[] {
-  const today = tallinnDate(instant);
-  return [1, 0, -1, -2, -3].map((days) => addDays(today, days));
+  const today = editionDate(instant);
+  return Array.from({ length: EDITOR_DAYS_AHEAD + EDITOR_DAYS_BEFORE + 1 }, (_, index) => addDays(today, EDITOR_DAYS_AHEAD - index));
 }
 
-// The Tallinn wall clock of an instant, read as if it were UTC (epoch milliseconds).
+// The wall clock of TIME_ZONE at an instant, read as if it were UTC (epoch milliseconds).
 function wallClock(instant: number): number {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date(instant))
       .map((part) => [part.type, part.value]),
   );
   return Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}Z`);
 }
 
-// The instant of 07:00 Europe/Tallinn of a date, when an approved edition of that date is out.
+// The instant of an hour (HH:MM:SS) of a date in TIME_ZONE.
+function momentOf(date: string, time: string): number {
+  const guess = Date.parse(`${date}T${time}Z`);
+  return guess - (wallClock(guess) - guess);
+}
+
+// The instant of PUBLISH_TIME of a date, when an approved edition of that date is out.
 export function outMoment(date: string): number {
-  const guess = Date.parse(`${date}T07:00:00Z`);
-  return guess - (wallClock(guess) - guess);
+  return momentOf(date, PUBLISH_TIME);
 }
 
-// The instant of 12:00 Europe/Tallinn of a date, when a draft of that date nobody approved is out with its drafted
-// content (priitkustala/ai-news#304 added scope, Decisions row 2125, point 1).
-export function noonMoment(date: string): number {
-  const guess = Date.parse(`${date}T12:00:00Z`);
-  return guess - (wallClock(guess) - guess);
+// The instant of DRAFT_TIME of a date, when a draft of that date nobody approved is out with its drafted content
+// (priitkustala/ai-news#304 added scope, Decisions row 2125, point 1).
+export function draftMoment(date: string): number {
+  return momentOf(date, DRAFT_TIME);
 }
 
-// The state of a draft: Draft before 07:00 of its date, Not approved from 07:00 to 12:00, Published from 12:00.
+// The state of a draft: Draft before PUBLISH_TIME of its date, Not approved until DRAFT_TIME, Published from then.
 function draftState(date: string, now: number): DayState {
-  if (now >= noonMoment(date)) return 'Published';
+  if (now >= draftMoment(date)) return 'Published';
   return now >= outMoment(date) ? 'Not approved' : 'Draft';
 }
 
 // The state of a date: no edition (the next date is the one the job drafts), a draft (draftState), or its approved
-// edition before or after 07:00.
+// edition before PUBLISH_TIME (Approved) or after it.
 export function dayState(date: string, edition: EditorEdition | undefined, next: string, now: number): DayState {
   if (!edition) return date === next ? 'No draft yet' : 'No edition';
   if (edition.status === 'draft') return draftState(date, now);
-  return now >= outMoment(date) ? 'Published' : 'Approved, out at 07:00';
+  return now >= outMoment(date) ? 'Published' : 'Approved';
+}
+
+// The text of a state as the day list shows it: Approved names the hour it is out at.
+export function stateText(state: DayState): string {
+  return state === 'Approved' ? `Approved, out at ${shownHour(PUBLISH_TIME)}` : state;
 }
 
 // A date as the editor's headings show it: Wednesday 23 December 2026.
 export function longDate(date: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    .format(new Date(`${date}T12:00:00Z`))
+    .format(new Date(`${date}T00:00:00Z`))
     .replace(',', '');
 }
 
@@ -77,7 +92,7 @@ const PILL: Record<DayState, string> = {
   'No edition': 'editor-pill-empty',
   Draft: 'editor-pill-draft',
   'Not approved': 'editor-pill-missed',
-  'Approved, out at 07:00': 'editor-pill-approved',
+  Approved: 'editor-pill-approved',
   Published: 'editor-pill-published',
 };
 
@@ -87,7 +102,7 @@ function dayRow(date: string, state: DayState, edition: EditorEdition | undefine
     'button',
     { type: 'button', class: 'editor-day', 'data-testid': 'editor-day', 'data-date': date },
     el('span', { class: 'block text-[17px] font-bold' }, longDate(date)),
-    el('span', { class: 'block' }, el('span', { class: `editor-pill ${PILL[state]}`, 'data-testid': 'editor-day-state' }, state)),
+    el('span', { class: 'block' }, el('span', { class: `editor-pill ${PILL[state]}`, 'data-testid': 'editor-day-state' }, stateText(state))),
     ...words,
   );
   row.addEventListener('click', () => open(date));

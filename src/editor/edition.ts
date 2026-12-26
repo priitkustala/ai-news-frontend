@@ -2,19 +2,21 @@
 // an edition its ticker lines and its stories in position order, the lead (position 1) marked Lead; on every edition,
 // an approved or published one included (priitkustala/ai-news#304 added scope, Decisions row 2125, point 3), every
 // story and the ticker can be corrected, and the stories reordered (Make lead, Up) or removed; on a draft Approve asks
-// the call approve_edition; an approved edition has Back to draft until 07:00 of its date, and a published edition no
+// the call approve_edition; an approved edition has Back to draft until the publish hour of its date, and a published edition no
 // control in the bar. A date with no edition shows the empty text of the item (D-1 of the settlement), never an empty editor.
 // A refused save or approval shows the server's message and keeps what was typed; a network failure of a save says
 // so in one line and changes nothing; after any failure of a reorder or removal the edition is read again, with one
 // line that says the page shows what is stored now and never that nothing was changed (failureNote).
 // The text fields of a story and every ticker line have the text tools above them (./tools.ts), and their closed texts
 // are drawn with their marks (src/marks.ts); the ticker starts with its lines, with no label (priitkustala/ai-news#304,
-// owner corrections OC-2 and OC-3, Decisions rows 2281 and 2284).
+// owner corrections OC-2 and OC-3, Decisions rows 2281 and 2284). The hours a state text names are PUBLISH_TIME and
+// DRAFT_TIME of src/settings.ts (priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
 import { markedNodes, styleMarks } from '../marks.js';
 import { approve, backToDraft, NOT_COMPLETED, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, STORED_NOW, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type Failure, type StoryText } from './data.js';
-import { dayState, type DayState } from './days.js';
+import { DRAFT_TIME, PUBLISH_TIME } from '../settings.js';
+import { dayState, shownHour, type DayState } from './days.js';
 import { toolbar } from './tools.js';
 
 // What the editor of a date needs: the client, the date, the next date and the instant the states are read at, the
@@ -29,13 +31,14 @@ export interface EditionContext {
   reload: (note?: string, unread?: string) => void;
 }
 
-// The state line of each state: the mockup texts (D-1) and the line that follows them.
+// The state line of each state: the mockup texts (D-1) and the line that follows them, with the hours of the settings.
+const OUT = shownHour(PUBLISH_TIME);
 const STATE_TEXT: Record<DayState, [string, string]> = {
   'No draft yet': ['No draft yet.', 'The daily job makes one attempt a day to draft the next date.'],
   'No edition': ['No edition for this date.', 'Only the next date is drafted.'],
-  Draft: ['Draft.', 'Out at 07:00 on its date once approved.'],
-  'Not approved': ['Draft.', 'Not approved: out at 12:00 with its draft.'],
-  'Approved, out at 07:00': ['Approved, out at 07:00.', 'Readers see it from 07:00 on its date. You can take it back to draft until then.'],
+  Draft: ['Draft.', `Out at ${OUT} on its date once approved.`],
+  'Not approved': ['Draft.', `Not approved: out at ${shownHour(DRAFT_TIME)} with its draft.`],
+  Approved: [`Approved, out at ${OUT}.`, `Readers see it from ${OUT} on its date. You can take it back to draft until then.`],
   Published: ['Published.', 'Readers have it.'],
 };
 
@@ -58,7 +61,7 @@ const STATE_CLASS: Record<DayState, string> = {
   'No edition': 'editor-state-empty',
   Draft: 'editor-state-draft',
   'Not approved': 'editor-state-draft',
-  'Approved, out at 07:00': 'editor-state-approved',
+  Approved: 'editor-state-approved',
   Published: 'editor-state-approved',
 };
 
@@ -258,7 +261,7 @@ function barButton(text: string, testid: string, kind: string, change: () => Pro
   return button;
 }
 
-// The control of the bar: Approve on a draft, Back to draft on an approved edition before 07:00, none once published.
+// The control of the bar: Approve on a draft, Back to draft on an approved edition before the publish hour, none once published.
 function barControl(state: DayState, edition: EditorEdition, ctx: EditionContext, error: HTMLElement): HTMLButtonElement[] {
   if (state === 'Published') return [];
   if (edition.status === 'draft') return [barButton('Approve', 'editor-approve', 'editor-approve', () => approve(ctx.client, edition.id), ctx, error)];
