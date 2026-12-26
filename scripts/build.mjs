@@ -15,6 +15,8 @@
 // FIREBASE_WEB_CONFIG, the Firebase web configuration as one line of JSON, switches on Google Analytics:
 // config.js gets it as analytics and dist/vendor the two SDK browser files (priitkustala/ai-news#260).
 // Without it the build carries no analytics: no key, no Firebase file.
+// The four settings of the debrief day (priitkustala/ai-news#304, Decisions rows 2321 and 2345) go into config.js
+// beside the other keys, each from EDITION_DEFAULTS below unless its environment variable of the build is set.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,6 +95,20 @@ function writeAnalyticsSdk(wanted) {
 
 const analytics = analyticsConfig(process.env.FIREBASE_WEB_CONFIG);
 
+// The settings of the debrief day, named once here: the column defaults of the settings row of ai-news-backend
+// (db/migrations/0027_debrief_settings.sql). No visitor reads that row, so the app keeps this copy (owner answer of
+// 2026-12-26, Decisions row 2345), and the scenario 304-CFG-3 fails when the two copies differ. A change of a value is
+// a new backend migration and the same change here, or the variable of the build. src/config checks each value.
+const EDITION_DEFAULTS = { publish_time: '07:00:00', draft_time: '12:00:00', time_zone: 'Europe/Tallinn', word_limit: 400 };
+const EDITION_VARIABLES = { publish_time: 'EDITION_PUBLISH_TIME', draft_time: 'EDITION_DRAFT_TIME', time_zone: 'EDITION_TIME_ZONE', word_limit: 'EDITION_WORD_LIMIT' };
+const edition = Object.fromEntries(
+  Object.entries(EDITION_DEFAULTS).map(([key, value]) => {
+    const set = process.env[EDITION_VARIABLES[key]]?.trim();
+    if (!set) return [key, value];
+    return [key, typeof value === 'number' ? Number(set) : set];
+  }),
+);
+
 fs.cpSync(path.join(root, 'public'), dist, { recursive: true });
 fs.mkdirSync(path.join(dist, 'vendor'), { recursive: true });
 fs.copyFileSync(
@@ -103,7 +119,7 @@ writeAnalyticsSdk(analytics !== undefined);
 // JSON.stringify leaves analytics out when it is undefined.
 fs.writeFileSync(
   path.join(dist, 'config.js'),
-  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey, analytics })};\n`,
+  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey, analytics, ...edition })};\n`,
 );
 // img-src 'self' plus the image hosts, written only for the local test stack (#68); each must be an
 // http or https origin, nothing else.
