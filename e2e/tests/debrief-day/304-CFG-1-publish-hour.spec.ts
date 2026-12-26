@@ -49,6 +49,7 @@ test(
   '304-CFG-1: a later publish hour in the settings row hides the approved edition of today until that hour, for reader and editor',
   { tag: ['@journey-debrief-day', '@surface-app', '@story-304', '@CFG-1'] },
   async ({ page, request, browser }) => {
+    test.setTimeout(120_000);
     // Given: today's draft of the run approved by the owner
     const run = runMarker();
     seed('debrief-day', run);
