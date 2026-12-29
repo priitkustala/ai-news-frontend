@@ -5,7 +5,7 @@
 // severity-critical, agent-discovered and effort-M, links as a sub-issue of priitkustala/ai-news#27
 // and puts in Backlog of board 1. The title names the rule uids, so the open bug covers its rules and
 // no second bug is written while it is open. The body holds the five fields of
-// .github/ISSUE_TEMPLATE/bug.md. It reads the context files of the workflow and writes into the out
+// a bug (Precondition, Steps to reproduce, Actual, Expected, Evidence). It reads the context files of the workflow and writes into the out
 // folder only; it sends no request, and it names an address input by its name, never by its value.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

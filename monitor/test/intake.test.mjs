@@ -1,8 +1,8 @@
 // Tests of the intake of the hourly check (priitkustala/ai-news#232, OPS-3): the real script
 // monitor/intake.mjs runs as a child process in a fresh folder under monitor/test, with a stub gh
 // first on the PATH. The stub logs each call as one line in a call log that starts with a sentinel
-// line, answers the three reads from the fixture files of monitor/test/intake-fixtures/ (boards,
-// issues; all made up, with plain-word ids) and the two board writes with made-up ids, and fails on
+// line, answers the four reads from the fixture files of monitor/test/intake-fixtures/ (boards, the
+// issues of three repositories; all made up, with plain-word ids) and the two board writes with made-up ids, and fails on
 // any call it does not know. Nothing here reaches the network or a board; each folder is removed when
 // its test ends.
 import { test } from 'node:test';
@@ -59,7 +59,7 @@ function quoted(path) {
 // The stub gh: it appends its arguments as one line to calls.log in the folder above its own, answers
 // the five call forms (the reads from the fixture files, the add with item-<n> for issue-node-<n>,
 // the lane with nothing) and fails on any other line.
-function stubGh({ boards, aiNews, frontend, refuseAdd }) {
+function stubGh({ boards, aiNews, frontend, backend, refuseAdd }) {
   const add = refuseAdd ? `echo "${REFUSAL}" >&2; exit 1` : 'echo "item-${8#content=issue-node-}"; exit 0';
   const issues = (repository) => `issue list --repo priitkustala/${repository} --state open --limit 1000 --json ${ISSUE_FIELDS}`;
   return [
@@ -71,6 +71,7 @@ function stubGh({ boards, aiNews, frontend, refuseAdd }) {
     `if [ "$*" = "api graphql -f query=$BOARDS -f login=priitkustala" ]; then cat ${quoted(boards)}; exit $?; fi`,
     `if [ "$*" = "${issues('ai-news')}" ]; then cat ${quoted(aiNews)}; exit $?; fi`,
     `if [ "$*" = "${issues('ai-news-frontend')}" ]; then cat ${quoted(frontend)}; exit $?; fi`,
+    `if [ "$*" = "${issues('ai-news-backend')}" ]; then cat ${quoted(backend)}; exit $?; fi`,
     'if [ "$#" = 10 ] && [ "$1 $2 $3 $4 $5" = "api graphql -f query=$ADD -f" ] && [[ "$6" == project=project-* ]] && [ "$7" = -f ] && [[ "$8" == content=issue-node-* ]] && [ "$9 ${10}" = "--jq .data.addProjectV2ItemById.item.id" ]; then',
     `  ${add}`,
     'fi',
@@ -106,26 +107,37 @@ function prepare(folder, files) {
 }
 
 // Runs monitor/intake.mjs in a fresh folder under monitor/test with the stub gh on the named fixture
-// files. dryRunFixture joins the three read answers into one file and runs with --fixture and
+// files. dryRunFixture joins the four read answers into one file and runs with --fixture and
 // --dry-run. The damage option removes the call log (remove) or its sentinel line (drop-sentinel)
 // after the run, for I8. Its exit code, output, printed lines, sentinel and logged calls.
 async function runIntake({
   boards = 'boards.json',
   aiNews = 'issues-ai-news.json',
   frontend = 'issues-ai-news-frontend.json',
+  backend = 'issues-none.json',
   fixtures = FIXTURES,
   refuseAdd = false,
   dryRunFixture = false,
   damage = null,
 } = {}) {
-  const files = { boards: fixtureFile(fixtures, boards), aiNews: fixtureFile(fixtures, aiNews), frontend: fixtureFile(fixtures, frontend) };
+  const files = {
+    boards: fixtureFile(fixtures, boards),
+    aiNews: fixtureFile(fixtures, aiNews),
+    frontend: fixtureFile(fixtures, frontend),
+    backend: fixtureFile(fixtures, backend),
+  };
   const folder = mkdtempSync(join(HERE, '.intake-'));
   try {
     const { bin, log } = prepare(folder, { ...files, refuseAdd });
     const args = [];
     if (dryRunFixture) {
       const joined = join(folder, 'fixture.json');
-      const answers = { boards: readJson(files.boards), 'ai-news': readJson(files.aiNews), 'ai-news-frontend': readJson(files.frontend) };
+      const answers = {
+        boards: readJson(files.boards),
+        'ai-news': readJson(files.aiNews),
+        'ai-news-frontend': readJson(files.frontend),
+        'ai-news-backend': readJson(files.backend),
+      };
       writeFileSync(joined, JSON.stringify(answers));
       args.push('--fixture', joined, '--dry-run');
     }
@@ -150,7 +162,12 @@ async function runIntake({
 function runStub(args) {
   const folder = mkdtempSync(join(HERE, '.intake-stub-'));
   try {
-    const files = { boards: fixtureFile(FIXTURES, 'boards.json'), aiNews: fixtureFile(FIXTURES, 'issues-ai-news.json'), frontend: fixtureFile(FIXTURES, 'issues-ai-news-frontend.json') };
+    const files = {
+      boards: fixtureFile(FIXTURES, 'boards.json'),
+      aiNews: fixtureFile(FIXTURES, 'issues-ai-news.json'),
+      frontend: fixtureFile(FIXTURES, 'issues-ai-news-frontend.json'),
+      backend: fixtureFile(FIXTURES, 'issues-none.json'),
+    };
     const { bin, log } = prepare(folder, { ...files, refuseAdd: false });
     const result = spawnSync(join(bin, 'gh'), args, { encoding: 'utf8' });
     return { code: result.status, stderr: result.stderr, ...readCallLog(log) };
@@ -162,7 +179,8 @@ function runStub(args) {
 // No title, body text or id of the fixtures in the output: the logs of this public repository are
 // readable by anyone.
 function assertNothingPrivate(output) {
-  const issues = [...readJson(fixtureFile(FIXTURES, 'issues-ai-news.json')), ...readJson(fixtureFile(FIXTURES, 'issues-ai-news-frontend.json'))];
+  const names = ['issues-ai-news.json', 'issues-ai-news-frontend.json', 'issues-ai-news-backend.json', 'issues-triaged.json', 'issues-triaged-on-board.json'];
+  const issues = names.flatMap((name) => readJson(fixtureFile(FIXTURES, name)));
   assert.ok(issues.length > 0, 'no fixture issue to compare');
   for (const issue of issues) assert.ok(!output.includes(issue.title), `a title is printed: #${issue.number}`);
   for (const word of ['issue-node-', 'item-', 'project-', 'field-', 'option-', '###']) assert.ok(!output.includes(word), `printed: ${word}`);
@@ -170,7 +188,7 @@ function assertNothingPrivate(output) {
 
 test('I1 one intake across both repositories: the alert report and the Bug-form report go to Operations board Triage, the Feature request report to Product Discovery Inbox, and the two reports on a board are skipped (AC-1)', async () => {
   const expected = readExpected('expected-calls-i1.txt');
-  assert.equal(expected.length, 9, 'expected-calls-i1.txt holds no nine calls');
+  assert.equal(expected.length, 10, 'expected-calls-i1.txt holds no ten calls');
   const result = await runIntake();
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.sentinel, CALL_LOG_SENTINEL);
@@ -186,7 +204,7 @@ test('I2 once only: the same fixture with the three adds applied makes no add an
   const result = await runIntake({ aiNews: 'issues-ai-news-applied.json', frontend: 'issues-ai-news-frontend-applied.json' });
   assert.equal(result.code, 0, result.stderr);
   assert.ok(result.calls.length > 0, 'no gh call logged');
-  assert.deepEqual(result.calls, expected.slice(0, 3));
+  assert.deepEqual(result.calls, expected.slice(0, 4));
   assert.deepEqual(result.lines, ['INTAKE DONE 0 added 5 skipped']);
 });
 
@@ -201,13 +219,13 @@ test('I3 a Source request report with no Precondition heading goes to Product Di
   assert.deepEqual(result.lines, ['ADDED priitkustala/ai-news#240 to Product Discovery Inbox', 'INTAKE DONE 1 added 0 skipped']);
 });
 
-test('I4 a closed issue is not read: both issue reads ask for open issues only, and the stub fails any other state (AC-2)', async () => {
+test('I4 a closed issue is not read: all three issue reads ask for open issues only, and the stub fails any other state (AC-2)', async () => {
   const expected = readExpected('expected-calls-i1.txt');
   const result = await runIntake();
   assert.equal(result.code, 0, result.stderr);
   const reads = result.calls.filter((call) => call.startsWith('issue '));
-  assert.equal(reads.length, 2, reads.join('\n'));
-  assert.deepEqual(reads, expected.slice(1, 3));
+  assert.equal(reads.length, 3, reads.join('\n'));
+  assert.deepEqual(reads, expected.slice(1, 4));
   for (const read of reads) assert.ok(read.includes(' --state open '), read);
   for (const state of ['all', 'closed']) {
     const stub = runStub(['issue', 'list', '--repo', 'priitkustala/ai-news', '--state', state, '--limit', '1000', '--json', ISSUE_FIELDS]);
@@ -238,7 +256,7 @@ test('I6 a failed gh call keeps its cause: a refused add ends the intake with th
   assert.equal(result.code, 1, result.output);
   assert.ok(result.output.includes(`INTAKE FAILED ADD: ${REFUSAL}`), result.output);
   assert.ok(result.calls.length > 0, 'no gh call logged');
-  assert.deepEqual(result.calls, expected.slice(0, 4));
+  assert.deepEqual(result.calls, expected.slice(0, 5));
   assert.ok(!result.output.includes('INTAKE DONE'), result.output);
 });
 
@@ -275,5 +293,95 @@ test('I9 a dry run on a fixture file prints what it would add and calls no gh (S
   assert.deepEqual(result.calls, [], result.calls.join('\n'));
   assert.ok(result.lines.length > 0, 'nothing printed');
   assert.deepEqual(result.lines, [...I1_ADDS.map((add) => `WOULD ADD ${add}`), 'INTAKE DRY RUN 3 to add 2 skipped']);
+  assertNothingPrivate(result.output);
+});
+
+// The whole expected output of a fixture file, written out there line by line, asserted non-empty.
+function readExpectedOutput(name) {
+  const text = readFileSync(fixtureFile(FIXTURES, name), 'utf8');
+  assert.ok(text.split('\n').filter(Boolean).length > 0, `the expected output of ${name} is empty`);
+  return text;
+}
+
+// The reports of an issues fixture, asserted non-empty, each labelled triaged and not needs-triage.
+function readTriaged(name) {
+  const issues = readJson(fixtureFile(FIXTURES, name));
+  assert.ok(Array.isArray(issues) && issues.length > 0, `no report in ${name}`);
+  for (const issue of issues) {
+    const labels = issue.labels.map((label) => label.name);
+    assert.ok(labels.includes('triaged') && !labels.includes('needs-triage'), `${name}: #${issue.number} is not triaged only`);
+  }
+  return issues;
+}
+
+test('I10 a dry run with the ai-news-backend answer adds its Feature-form report to Product Discovery Inbox and its Bug-form report to Operations board Triage, skips its report on a board, and leaves the lines of ai-news and ai-news-frontend unchanged (acceptance 2)', async () => {
+  const expected = readExpectedOutput('expected-output-i10.txt');
+  const backend = readJson(fixtureFile(FIXTURES, 'issues-ai-news-backend.json'));
+  assert.equal(backend.length, 3, 'issues-ai-news-backend.json holds no three reports');
+  const result = await runIntake({ dryRunFixture: true, backend: 'issues-ai-news-backend.json' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.calls, [], result.calls.join('\n'));
+  assert.ok(result.lines.length > 0, 'nothing printed');
+  assert.equal(result.stdout, expected);
+  assert.deepEqual(result.lines.slice(0, 3), I1_ADDS.map((add) => `WOULD ADD ${add}`));
+  assertNothingPrivate(result.output);
+});
+
+test('I11 a fixture without the key ai-news-backend ends the intake non-zero with INTAKE FAILED fixture without ai-news-backend and no WOULD ADD line (acceptance 3, rule 4)', () => {
+  const folder = mkdtempSync(join(HERE, '.intake-i11-'));
+  try {
+    const files = {
+      boards: fixtureFile(FIXTURES, 'boards.json'),
+      aiNews: fixtureFile(FIXTURES, 'issues-ai-news.json'),
+      frontend: fixtureFile(FIXTURES, 'issues-ai-news-frontend.json'),
+      backend: fixtureFile(FIXTURES, 'issues-ai-news-backend.json'),
+    };
+    const { bin, log } = prepare(folder, { ...files, refuseAdd: false });
+    const answers = { boards: readJson(files.boards), 'ai-news': readJson(files.aiNews), 'ai-news-frontend': readJson(files.frontend) };
+    assert.ok(answers['ai-news'].length > 0 && answers['ai-news-frontend'].length > 0, 'no report in the joined answers');
+    assert.ok(!('ai-news-backend' in answers), 'the joined answers hold ai-news-backend');
+    const fixture = join(folder, 'fixture.json');
+    writeFileSync(fixture, JSON.stringify(answers));
+    const result = spawnSync(process.execPath, [SCRIPT, '--fixture', fixture, '--dry-run'], {
+      cwd: folder,
+      encoding: 'utf8',
+      env: { PATH: `${bin}:${process.env.PATH}` },
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.ok(Number.isInteger(result.status) && result.status !== 0, `exit ${result.status}: ${output}`);
+    assert.ok(output.length > 0, 'nothing printed');
+    assert.ok(output.includes('INTAKE FAILED fixture without ai-news-backend'), output);
+    assert.ok(!output.includes('WOULD ADD'), output);
+    const { calls } = readCallLog(log);
+    assert.deepEqual(calls, [], calls.join('\n'));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('I12 a report labelled triaged and not needs-triage on no board is taken like a needs-triage one: the Bug-form report to Operations board Triage, the Feature-form report to Product Discovery Inbox (Added scope, added)', async () => {
+  const expected = readExpectedOutput('expected-output-i12.txt');
+  const issues = readTriaged('issues-triaged.json');
+  assert.equal(issues.length, 2, 'issues-triaged.json holds no two reports');
+  assert.ok(issues.every((issue) => issue.projectItems.length === 0), 'a report of issues-triaged.json stands on a board');
+  const result = await runIntake({ dryRunFixture: true, aiNews: 'issues-triaged.json', frontend: 'issues-none.json' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.calls, [], result.calls.join('\n'));
+  assert.ok(result.lines.length > 0, 'nothing printed');
+  assert.equal(result.stdout, expected);
+  assertNothingPrivate(result.output);
+});
+
+test('I13 a triaged report is put on its board once: the one on a board is skipped, the one on no board is added (Added scope, once)', async () => {
+  const expected = readExpectedOutput('expected-output-i13.txt');
+  const issues = readTriaged('issues-triaged-on-board.json');
+  assert.equal(issues.length, 2, 'issues-triaged-on-board.json holds no two reports');
+  assert.equal(issues.filter((issue) => issue.projectItems.length > 0).length, 1, 'no single report on a board');
+  const result = await runIntake({ dryRunFixture: true, aiNews: 'issues-triaged-on-board.json', frontend: 'issues-none.json' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.calls, [], result.calls.join('\n'));
+  assert.ok(result.lines.length > 0, 'nothing printed');
+  assert.equal(result.stdout, expected);
+  assert.equal(result.lines.filter((line) => line.startsWith('WOULD ADD ')).length, 1, result.stdout);
   assertNothingPrivate(result.output);
 });

@@ -25,7 +25,7 @@ test(
     // Then: the logo was requested and failed, and the heading shows the word Radarnik in 22 px bold
     await expect.poll(() => logoRequests, { message: 'first unmet step (308): the logo request' }).toBeGreaterThanOrEqual(1);
     const heading = page.getByTestId('app-name');
-    await expect(heading, 'the word Radarnik in the heading').toHaveText('Radarnik');
+    await expect(heading, 'the word Radarnik in the heading').toHaveText('Radarnik™');
     await expect(heading, 'the heading font size').toHaveCSS('font-size', '22px');
     await expect(heading, 'the heading font weight').toHaveCSS('font-weight', '700');
   },

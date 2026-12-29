@@ -13,6 +13,9 @@
 import { test, expect } from '../../support/session';
 import { buildWithKeyA, buildWithKeyB, launchProfile, logReadings, staleFields, staleOwnerSession, submitOwner, visitAndRegisterWorker, watchSignIn } from '../../support/client-build';
 
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ trace: 'off' });
+
 test(
   'AC-2: a stored session of an earlier stack leads to the guest screen, and sign-in works',
   { tag: ['@journey-install', '@surface-app', '@bug-45', '@story-69'] },

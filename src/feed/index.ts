@@ -4,10 +4,10 @@
 // (design/ai-news-app/v1). The page carries one last-updated element, from the last finished run,
 // completed or partial (B-21, priitkustala/ai-news#221): its run date under the app bar, or, when that
 // run ended more than a day ago (B-17), the Stale state above the items with its end time as its headline. Below it
-// the category filter (priitkustala/ai-news-frontend#2, ./categories.ts, counts from the
-// categories view): each tap reads the feed view again for that category, All for every row.
-// While a read is open feed-list holds the loading state (artboard 02); a read with no row shows
-// the Empty state (artboard 04). Each feed-item keeps the approved order (OD-17 B, OD-19): the
+// the category filter (priitkustala/ai-news-frontend#2, ./categories.ts, counts of the shown stories of
+// the first read, priitkustala/ai-news#300): each tap reads the feed view again for that category, All for
+// every row. While a read is open feed-list holds the loading state (artboard 02); a read with no row shows
+// the Empty state (artboard 04), with the number of sources switched off when there are any (#300). Each feed-item keeps the approved order (OD-17 B, OD-19): the
 // metadata line (source, category, time), the title, the card text where there is one (./card-text.ts,
 // priitkustala/ai-news#210: the opening of the story page text, the digest or else the feed's own
 // summary, never more than half of it), the image slot (S-09, ./image.ts: the picture or the owned placeholder by the source's
@@ -29,6 +29,7 @@ import { el, icon } from '../dom.js';
 import { cardText } from './card-text.js';
 import { categoryFilter } from './categories.js';
 import { shownRows, sourceFilter } from './source-filter.js';
+import { isSourceOff } from './source-choice.js';
 import { shownDate, shownDay, shownTime } from './format.js';
 import { imageSlot } from './image.js';
 import { announce } from '../status.js';
@@ -227,12 +228,27 @@ function lastUpdated(run: CompletedRun | null, now: number): HTMLElement {
   );
 }
 
-// The Empty state (artboard 04): no row of the feed view for the selection; no error styling.
-function emptyState(categoryName: string | null): HTMLElement {
+// The number of sources switched off among the sources of rows (the first read), each source once: the
+// number the Sources button shows (./source-filter.ts; priitkustala/ai-news#300).
+export function sourcesOffCount(rows: FeedRow[]): number {
+  return new Set(rows.map((row) => row.source_name).filter(isSourceOff)).size;
+}
+
+// The Empty state's line of the sources switched off (priitkustala/ai-news#300); none while off is 0.
+function sourcesOffLine(off: number): HTMLElement[] {
+  if (off === 0) return [];
+  const words = off === 1 ? '1 source is switched off.' : `${off} sources are switched off.`;
+  return [el('p', { class: 'mt-[8px]', 'data-testid': 'empty-state-sources' }, words)];
+}
+
+// The Empty state (artboard 04): no row of the feed view for the selection; no error styling. With off
+// sources switched off (1 or more) it says so in one more line (priitkustala/ai-news#300).
+function emptyState(categoryName: string | null, off: number): HTMLElement {
   return el(
     'div',
     { class: 'px-[24px] py-[56px] text-center text-[15px] text-[#3D424C] lg:col-span-2', 'data-testid': 'empty-state' },
     el('p', { class: 'font-bold' }, categoryName === null ? 'Nothing new today.' : `Nothing new in ${categoryName} today.`),
+    ...sourcesOffLine(off),
   );
 }
 
@@ -269,18 +285,24 @@ export function feedScreen(client: SupabaseClient, open: OpenArticle, push: HTML
   let drawn: HTMLElement[] = [];
   // The selection now drawn, null while a category read is open; a change of the source choice draws it again.
   let selection: { rows: FeedRow[]; categoryName: string | null } | null = null;
+  // The rows of the first read drawn now (fresh or kept) and the recount of its category filter
+  // (priitkustala/ai-news#300); both are built anew by every draw, and nothing is counted before the first.
+  let firstRows: FeedRow[] = [];
+  let recount = () => {};
   // The rows of a selection (categoryName null for All) whose sources are on, or the Empty state when there are none.
   const show = (rows: FeedRow[], categoryName: string | null) => {
     selection = { rows, categoryName };
     const kept = shownRows(rows);
     list.removeAttribute('aria-busy');
     if (kept.length === 0) {
-      list.replaceChildren(emptyState(categoryName));
+      list.replaceChildren(emptyState(categoryName, sourcesOffCount(firstRows)));
       return;
     }
     list.replaceChildren(...kept.map((row) => feedItem(row, names.get(row.category) ?? row.category, open, !guest)));
   };
+  // A change of the source choice: the counts again, then the selection again.
   const redraw = () => {
+    recount();
     if (selection) show(selection.rows, selection.categoryName);
   };
   const failed = () => {
@@ -304,16 +326,19 @@ export function feedScreen(client: SupabaseClient, open: OpenArticle, push: HTML
   // Draws a first read, fresh or kept, with the banner or Error state (state) after last-updated.
   // last-updated goes first and the filter next to the list it narrows, so push stays between
   // them whatever it has become meanwhile (removed, or replaced by the refused note). The Sources list
-  // lists the sources of the first read's rows and stands under the category row.
+  // lists the sources of the first read's rows and stands under the category row; the category counts
+  // count the same rows (priitkustala/ai-news#300).
   const draw = ({ rows, categories, run }: FeedCopy, state: HTMLElement | null) => {
     for (const node of drawn) node.remove();
     names = new Map(categories.map((category) => [category.id, category.name]));
     const updated = lastUpdated(run, Date.now());
     const sources = sourceFilter(rows, redraw);
-    const filter = categoryFilter(categories, select, sources.button);
+    const filter = categoryFilter(categories, rows, select, sources.button);
+    firstRows = rows;
+    recount = filter.recount;
     screen.prepend(updated, ...(state ? [state] : []));
-    list.before(filter, sources.panel);
-    drawn = [updated, filter, sources.panel, ...(state ? [state] : [])];
+    list.before(filter.element, sources.panel);
+    drawn = [updated, filter.element, sources.panel, ...(state ? [state] : [])];
     show(rows, null);
   };
   const retry = retryButton();

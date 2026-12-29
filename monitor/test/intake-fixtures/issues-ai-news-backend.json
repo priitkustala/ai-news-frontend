@@ -1,0 +1,26 @@
+[
+  {
+    "id": "issue-node-21",
+    "number": 50,
+    "title": "Show the time of each article",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Problem\n\nThe time is hidden.\n\n### What they want\n\nIts time under the title.\n",
+    "projectItems": []
+  },
+  {
+    "id": "issue-node-22",
+    "number": 51,
+    "title": "The digest arrives twice",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Precondition\n\nSigned in as a reader.\n\n### Steps to reproduce\n\n1. Open the digest.\n",
+    "projectItems": []
+  },
+  {
+    "id": "issue-node-23",
+    "number": 52,
+    "title": "Group the articles by lab",
+    "labels": [{ "name": "needs-triage" }],
+    "body": "### Problem\n\nThe labs are mixed.\n\n### What they want\n\nOne group per lab.\n",
+    "projectItems": [{ "title": "Product Discovery" }]
+  }
+]

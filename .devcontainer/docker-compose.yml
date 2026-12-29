@@ -25,7 +25,7 @@ x-plugin-baseline: &plugin_baseline ""
 
 services:
   workload:
-    image: mcr.microsoft.com/devcontainers/typescript-node:22
+    image: mcr.microsoft.com/devcontainers/typescript-node:24
     command: sleep infinity
     # NOTE: credentials are NOT here — compose `environment:` values land in
     # `docker inspect` and stopped-container metadata. They arrive per-session via

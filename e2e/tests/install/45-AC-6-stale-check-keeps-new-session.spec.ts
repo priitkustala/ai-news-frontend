@@ -21,7 +21,8 @@ import type { Page, Route } from '@playwright/test';
 
 // The held route must see the check: with the client's service worker in control,
 // WebKit's requests bypass page.route (S-09 finding B2).
-test.use({ serviceWorkers: 'block', storageState: { cookies: [], origins: [] } });
+// priitkustala/ai-news#300: no trace for these tests: a test types a sign-in, so its trace would hold it.
+test.use({ serviceWorkers: 'block', storageState: { cookies: [], origins: [] }, trace: 'off' });
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 

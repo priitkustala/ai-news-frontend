@@ -1,0 +1,18 @@
+[
+  {
+    "id": "issue-node-26",
+    "number": 262,
+    "title": "Mark an article as read",
+    "labels": [{ "name": "triaged" }],
+    "body": "### Problem\n\nRead articles look new.\n\n### What they want\n\nA read mark.\n",
+    "projectItems": [{ "title": "Product Discovery" }]
+  },
+  {
+    "id": "issue-node-27",
+    "number": 263,
+    "title": "Hide the sources I muted",
+    "labels": [{ "name": "triaged" }],
+    "body": "### Problem\n\nMuted sources still show.\n\n### What they want\n\nThem hidden.\n",
+    "projectItems": []
+  }
+]

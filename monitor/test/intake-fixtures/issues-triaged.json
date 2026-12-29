@@ -1,0 +1,18 @@
+[
+  {
+    "id": "issue-node-24",
+    "number": 260,
+    "title": "The search finds no article",
+    "labels": [{ "name": "triaged" }],
+    "body": "### Precondition\n\nSigned in as a reader.\n\n### Steps to reproduce\n\n1. Search for a lab.\n",
+    "projectItems": []
+  },
+  {
+    "id": "issue-node-25",
+    "number": 261,
+    "title": "Filter the feed by lab",
+    "labels": [{ "name": "triaged" }],
+    "body": "### Problem\n\nThe feed is long.\n\n### What they want\n\nA filter by lab.\n",
+    "projectItems": []
+  }
+]

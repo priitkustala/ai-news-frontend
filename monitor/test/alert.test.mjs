@@ -233,7 +233,7 @@ test('R4 one report per run: a wrong data address fails three probes and one rep
     }
   }));
 
-// The five headings of the bug template (.github/ISSUE_TEMPLATE/bug.md), in its order.
+// The five headings of the five bug fields (Precondition, Steps to reproduce, Actual, Expected, Evidence), in their order.
 const BUG_HEADINGS = ['## Precondition', '## Steps to Reproduce', '## Actual', '## Expected', '## Evidence'];
 
 function ruleLines(body) {

@@ -1,6 +1,7 @@
 api graphql -f query=query($login:String!){user(login:$login){projectsV2(first:20){nodes{id title fields(first:30){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}} -f login=priitkustala
 issue list --repo priitkustala/ai-news --state open --limit 1000 --json id,number,title,labels,body,projectItems
 issue list --repo priitkustala/ai-news-frontend --state open --limit 1000 --json id,number,title,labels,body,projectItems
+issue list --repo priitkustala/ai-news-backend --state open --limit 1000 --json id,number,title,labels,body,projectItems
 api graphql -f query=mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}} -f project=project-ops -f content=issue-node-1 --jq .data.addProjectV2ItemById.item.id
 api graphql -f query=mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}} -f project=project-ops -f item=item-1 -f field=field-ops -f option=option-triage --silent
 api graphql -f query=mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}} -f project=project-ops -f content=issue-node-4 --jq .data.addProjectV2ItemById.item.id
