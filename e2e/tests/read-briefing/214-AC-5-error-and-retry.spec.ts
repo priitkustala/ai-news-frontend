@@ -1,11 +1,12 @@
 // 214-AC-5 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-5.
 // Given the edition read once (seed radarnik-edition), then the data interface refusing connections, when the
-// reader taps Briefing again, then the error text and Retry show above the kept stories; with the data interface
+// reader taps Daily Debrief again, then the error text and Retry show above the kept stories; with the data interface
 // back, Retry reads the edition again: its 6 stories from a fresh read and no error state.
 import { test, expect, type Locator, type Route } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { dataUrl } from '../../support/data';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // The refusing route must see the data requests: with the client's service worker in control,
 // WebKit's requests bypass page.route (S-09 finding B2, as 4-AC-18-a).
@@ -32,9 +33,10 @@ test(
     // Given: the edition read once
     const run = runMarker();
     seed('radarnik-edition', run);
+    await useEditionSettings(page);
     await page.goto('/');
     const briefing = page.getByTestId('nav-briefing');
-    await expect(briefing, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(briefing, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await briefing.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'first unmet step (214): the Briefing panel').toBeVisible();
@@ -48,7 +50,7 @@ test(
     };
     await page.route(`${dataUrl()}/**`, refuse);
 
-    // When: the reader taps Feed, then Briefing again
+    // When: the reader taps Feed, then Daily Debrief again
     await page.getByTestId('nav-feed').tap();
     await briefing.tap();
 

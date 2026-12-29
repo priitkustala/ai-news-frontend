@@ -1,9 +1,10 @@
 // 214-AC-6 (scenario, @surface-app, project iphone): priitkustala/ai-news#214, row AC-6.
 // Given the edition read once (seed radarnik-edition), then the browser offline (Playwright's offline emulation),
-// when the reader taps Briefing again, then the offline banner shows above the kept edition and no error state shows.
+// when the reader taps Daily Debrief again, then the offline banner shows above the kept edition and no error state shows.
 import { test, expect, type Locator } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // The 6 stories of the run in edition order.
 async function expectStories(panel: Locator, run: string, step: string): Promise<void> {
@@ -23,9 +24,10 @@ test(
     // Given: the edition read once
     const run = runMarker();
     seed('radarnik-edition', run);
+    await useEditionSettings(page);
     await page.goto('/');
     const briefing = page.getByTestId('nav-briefing');
-    await expect(briefing, 'first unmet step (214): the Briefing tab').toBeVisible();
+    await expect(briefing, 'first unmet step (214): the Daily Debrief tab').toBeVisible();
     await briefing.tap();
     const panel = page.getByTestId('briefing-panel');
     await expect(panel, 'first unmet step (214): the Briefing panel').toBeVisible();
@@ -34,7 +36,7 @@ test(
     // Given: then the browser offline
     await context.setOffline(true);
 
-    // When: the reader taps Feed, then Briefing again
+    // When: the reader taps Feed, then Daily Debrief again
     await page.getByTestId('nav-feed').tap();
     await briefing.tap();
 

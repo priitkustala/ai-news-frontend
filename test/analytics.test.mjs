@@ -105,7 +105,7 @@ function readings(folder) {
 
 function assertNoAnalytics(folder) {
   const { config, vendor, shell } = readings(folder);
-  assert.deepEqual(Object.keys(config).sort(), ['publishableKey', 'supabaseUrl']);
+  assert.deepEqual(Object.keys(config).sort(), ['draft_time', 'publish_time', 'publishableKey', 'supabaseUrl', 'time_zone', 'word_limit']);
   assert.deepEqual(vendor, ['supabase.js']);
   assert.ok(shell.length > 0, 'the shell list of sw.js is empty');
   assert.deepEqual(shell.filter((file) => file.includes('firebase')), []);

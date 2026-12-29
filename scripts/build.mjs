@@ -8,17 +8,30 @@
 // an https address of any host and the build line prints no address; absent or local keeps the local checks.
 // It also fills the Content-Security-Policy img-src of index.html: the image hosts of src/config/images.ts,
 // as tsc compiled it (priitkustala/ai-news#46, S-09 plan step 4), are written only for the local test
-// stack (SUPABASE_URL host ai-news-api); every other build writes img-src 'self' only
+// stack (SUPABASE_URL host IMAGE_POLICY_HOST); every other build writes img-src 'self' only
 // (priitkustala/ai-news-frontend#68). It
 // writes into dist/sw.js the list of the files its install stores for offline reading and the
 // cache name made from their content (priitkustala/ai-news-frontend#4, S-19).
 // FIREBASE_WEB_CONFIG, the Firebase web configuration as one line of JSON, switches on Google Analytics:
 // config.js gets it as analytics and dist/vendor the two SDK browser files (priitkustala/ai-news#260).
 // Without it the build carries no analytics: no key, no Firebase file.
+// The four settings of the debrief day (priitkustala/ai-news#304, Decisions rows 2321 and 2345) go into config.js
+// beside the other keys, each from EDITION_DEFAULTS unless its environment variable of the build is set.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// The settings of the debrief day, named once here: the column defaults of the settings row of ai-news-backend
+// (db/migrations/0027_debrief_settings.sql). No visitor reads that row, so the app keeps this copy (owner answer of
+// 2026-12-26, Decisions row 2345), and the scenario 304-CFG-3 fails when the two copies differ. A change of a value is
+// a new backend migration and the same change here, or the variable of the build. src/config checks each value.
+const EDITION_DEFAULTS = { publish_time: '07:00:00', draft_time: '12:00:00', time_zone: 'Europe/Tallinn', word_limit: 400 };
+const EDITION_VARIABLES = { publish_time: 'EDITION_PUBLISH_TIME', draft_time: 'EDITION_DRAFT_TIME', time_zone: 'EDITION_TIME_ZONE', word_limit: 'EDITION_WORD_LIMIT' };
+// The host of the local test stack's interface, the one host whose build writes the image hosts into img-src (#68).
+const IMAGE_POLICY_HOST = 'ai-news-api';
+// The hosts of SUPABASE_URL a local build accepts: the local stack only (#40).
+const LOCAL_STACK_HOSTS = [IMAGE_POLICY_HOST, 'localhost', '127.0.0.1'];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -43,7 +56,7 @@ if (target === 'hosted') {
   }
 } else {
   const host = new URL(supabaseUrl).hostname;
-  if (!['ai-news-api', 'localhost', '127.0.0.1'].includes(host)) {
+  if (!LOCAL_STACK_HOSTS.includes(host)) {
     fail(`SUPABASE_URL host ${host} is not the local stack; this build is for the local test environment only.`);
   }
 }
@@ -93,6 +106,14 @@ function writeAnalyticsSdk(wanted) {
 
 const analytics = analyticsConfig(process.env.FIREBASE_WEB_CONFIG);
 
+const edition = Object.fromEntries(
+  Object.entries(EDITION_DEFAULTS).map(([key, value]) => {
+    const set = process.env[EDITION_VARIABLES[key]]?.trim();
+    if (!set) return [key, value];
+    return [key, typeof value === 'number' ? Number(set) : set];
+  }),
+);
+
 fs.cpSync(path.join(root, 'public'), dist, { recursive: true });
 fs.mkdirSync(path.join(dist, 'vendor'), { recursive: true });
 fs.copyFileSync(
@@ -103,12 +124,12 @@ writeAnalyticsSdk(analytics !== undefined);
 // JSON.stringify leaves analytics out when it is undefined.
 fs.writeFileSync(
   path.join(dist, 'config.js'),
-  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey, analytics })};\n`,
+  `window.AI_NEWS_CONFIG = ${JSON.stringify({ supabaseUrl, publishableKey, analytics, ...edition })};\n`,
 );
 // img-src 'self' plus the image hosts, written only for the local test stack (#68); each must be an
 // http or https origin, nothing else.
 const { imageHosts } = await import(pathToFileURL(path.join(dist, 'config', 'images.js')).href);
-const writtenHosts = new URL(supabaseUrl).hostname === 'ai-news-api' ? imageHosts : [];
+const writtenHosts = new URL(supabaseUrl).hostname === IMAGE_POLICY_HOST ? imageHosts : [];
 for (const host of imageHosts) {
   const url = URL.canParse(host) ? new URL(host) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== host) {

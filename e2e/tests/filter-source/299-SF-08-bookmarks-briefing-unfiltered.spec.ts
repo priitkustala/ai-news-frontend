@@ -1,6 +1,6 @@
 // 299-SF-08 (scenario, @surface-app, project iphone): priitkustala/ai-news#299 (SFB-1), criterion SF-08.
 // Given a signed-in reader on the iPhone web app who has switched MIT News AI topic off and has bookmarked a
-// story of MIT News AI topic, when they open the Bookmarks tab, and when they open the Briefing tab, then the
+// story of MIT News AI topic, when they open the Bookmarks tab, and when they open the Daily Debrief tab, then the
 // bookmarked story shows in Bookmarks, and the Briefing shows its stories of every source as before (W-04).
 // The reader signs in through the persona helper of the bookmark scenarios (support/session.ts, the owner).
 // Assumption A-1 of the item: the Briefing half holds until DDB-5 of priitkustala/ai-news#252 is built.
@@ -68,8 +68,8 @@ test(
     const saved = await itemWithTitle(page.getByTestId('bookmarks-list'), marked!.title, 'Then: Bookmarks');
     await expect(saved.getByTestId('feed-item-source'), `Then: the bookmarked story of ${MIT_NEWS}`).toHaveText(MIT_NEWS);
 
-    // When: they open the Briefing tab
-    await expect(page.getByTestId('nav-briefing'), 'prerequisite (214): the Briefing tab').toBeVisible();
+    // When: they open the Daily Debrief tab
+    await expect(page.getByTestId('nav-briefing'), 'prerequisite (214): the Daily Debrief tab').toBeVisible();
     await page.getByTestId('nav-briefing').tap();
 
     // Then: the Briefing shows its stories of every source, MIT News AI topic included

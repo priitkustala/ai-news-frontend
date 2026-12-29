@@ -9,6 +9,7 @@ import { test, expect } from '../../support/session';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
+import { useEditionSettings } from '../../support/edition-settings';
 
 // Scrolls the feed until the first item at least one and a half screens down stands in the top part of the
 // screen; returns its index, the place read there and the screen height.
@@ -33,6 +34,7 @@ test(
     // scrolled until a named item far down is at the top part of the screen
     const run = runMarker();
     seed('AC-12', run);
+    await useEditionSettings(page);
     await page.goto('/');
     await expect(page.getByTestId('signed-in'), 'prerequisite (51): the signed-in screen').toBeVisible();
     await itemWithTitle(page, run, 'prerequisite (45, the feed)');

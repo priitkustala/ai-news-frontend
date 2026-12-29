@@ -1,5 +1,5 @@
 // The tab bar of priitkustala/ai-news#51 (S-16), drawn after the approved artboard 13
-// (design/ai-news-app/v1): Feed, Briefing (priitkustala/ai-news#214, the calendar icon of the v1 set) and
+// (design/ai-news-app/v1): Feed, Daily Debrief (priitkustala/ai-news#214, the calendar icon of the v1 set) and
 // Bookmarks, fixed at the bottom of the viewport, each tab at least 64 by 48, the selected one bold and blue with
 // aria-current page. A tap selects a tab in place: no history entry and no routing, so a reload starts on the Feed
 // tab. From 768 px the bar sits at the top of the window, the width of the column
@@ -50,7 +50,7 @@ export function tabBar(select: (tab: Tab) => void): HTMLElement {
   });
   const bookmarks = link('bookmarks', BOOKMARK, 'Bookmarks');
   bookmarksLinks.set(bar, bookmarks);
-  bar.append(link('feed', FEED, 'Feed'), link('briefing', CALENDAR, 'Briefing'), bookmarks);
+  bar.append(link('feed', FEED, 'Feed'), link('briefing', CALENDAR, 'Daily Debrief'), bookmarks);
   markTab(bar, 'feed');
   return bar;
 }
