@@ -20,6 +20,7 @@ const LINK_ATTRIBUTES = ['href', 'rel', 'target'];
 let folder;
 let marks;
 let words;
+let parameters;
 
 function run(command, args, { cwd, env }) {
   return new Promise((resolve, reject) => {
@@ -38,6 +39,7 @@ before(async () => {
   assert.equal(compiled.code, 0, `tsc failed: ${compiled.output}`);
   marks = await import(pathToFileURL(join(folder, 'dist', 'marks.js')).href);
   words = await import(pathToFileURL(join(folder, 'dist', 'editor', 'words.js')).href);
+  parameters = await import(pathToFileURL(join(folder, 'dist', 'parameters.js')).href);
 });
 
 after(() => {
@@ -173,19 +175,27 @@ test('M14 an address holding a double quote or a single quote shows as typed, wi
 test('M15 a 1,000,000-character input is one text node', () => {
   const text = '**b** [c](https://x.org) '.repeat(40_000);
   assert.equal(text.length, 1_000_000);
+  assert.ok(text.length > parameters.MARKS_PLAIN_LIMIT, 'the input stands above MARKS_PLAIN_LIMIT');
   asTyped(text);
 });
 
-test('M16 20,000 opening brackets and 20,000 asterisks are each read in under one second', () => {
-  for (const text of ['['.repeat(20_000), '*'.repeat(20_000), '[]('.repeat(6_666), '*a'.repeat(10_000)]) {
+// The lengths of M16 are computed from MARKS_PLAIN_LIMIT of src/parameters.ts: each input stands at or under the
+// limit, so the parser reads it and the plain text branch of a longer text is never taken.
+test('M16 MARKS_PLAIN_LIMIT opening brackets and as many asterisks are each read by the parser in under one second', () => {
+  const limit = parameters.MARKS_PLAIN_LIMIT;
+  assert.ok(Number.isSafeInteger(limit) && limit > 0, 'MARKS_PLAIN_LIMIT is a positive whole number');
+  const texts = ['['.repeat(limit), '*'.repeat(limit), '[]('.repeat(Math.floor(limit / 3)), '*a'.repeat(Math.floor(limit / 2))];
+  for (const text of texts) {
+    assert.ok(text.length > 0 && text.length <= limit, `${text.slice(0, 3)}... of ${text.length} characters stands at or under the limit ${limit}`);
     const started = performance.now();
     const shown = marks.plainText(text);
     const took = performance.now() - started;
     assert.ok(took < 1000, `${text.slice(0, 3)}... read in ${took} ms`);
     assert.ok(shown.length > 0);
   }
-  assert.equal(marks.plainText('['.repeat(20_000)), '['.repeat(20_000));
-  assert.equal(marks.plainText('*'.repeat(20_000)), '*'.repeat(20_000));
+  assert.equal(marks.plainText('['.repeat(limit)), '['.repeat(limit));
+  assert.equal(marks.plainText('*'.repeat(limit)), '*'.repeat(limit));
+  assert.ok(marks.parseMarks(texts[3]).some((node) => node.kind === 'italic'), 'the pairs at the limit are read as italic: the parser ran');
 });
 
 test('M17 plainText of each mark is the shown text without marks', () => {
