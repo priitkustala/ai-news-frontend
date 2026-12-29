@@ -23,20 +23,37 @@ function refuse(field: string, row: unknown): never {
   throw new Error(`edition-settings: the settings row has no valid ${field}: ${JSON.stringify(row)}`);
 }
 
-// The one schema of the row (code-quality rule 1): each field required, a missing or malformed one refused by name.
+// A time of day of the row (publish_time or draft_time) as HH:MM:SS, refused by name.
+function timeField(row: Record<string, unknown>, field: 'publish_time' | 'draft_time'): string {
+  const value = row[field];
+  if (typeof value !== 'string' || !TIME.test(value)) refuse(`${field} (HH:MM:SS)`, row);
+  return value;
+}
+
+// The zone of the row, refused by name; a zone the date format does not know is refused with its error as the cause.
+function zoneField(row: Record<string, unknown>): string {
+  const value = row.time_zone;
+  if (typeof value !== 'string' || value === '') refuse('time_zone', row);
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: value });
+  } catch (error) {
+    throw new Error(`edition-settings: time_zone ${value} is not a time zone.`, { cause: error });
+  }
+  return value;
+}
+
+// The word limit of the row as a positive whole number, refused by name.
+function limitField(row: Record<string, unknown>): number {
+  const value = row.word_limit;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) refuse('word_limit (a positive whole number)', row);
+  return value;
+}
+
+// The one schema of the row (code-quality rule 1): each field required, a missing or malformed one refused by name,
+// one helper per kind of field.
 export function parseEditionSettings(row: Record<string, unknown> | undefined): EditionSettings {
   if (row === undefined) throw new Error('edition-settings: the command printed no settings row as its last line.');
-  const { publish_time, draft_time, time_zone, word_limit } = row;
-  if (typeof publish_time !== 'string' || !TIME.test(publish_time)) refuse('publish_time (HH:MM:SS)', row);
-  if (typeof draft_time !== 'string' || !TIME.test(draft_time)) refuse('draft_time (HH:MM:SS)', row);
-  if (typeof time_zone !== 'string' || time_zone === '') refuse('time_zone', row);
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: time_zone });
-  } catch (error) {
-    throw new Error(`edition-settings: time_zone ${time_zone} is not a time zone.`, { cause: error });
-  }
-  if (typeof word_limit !== 'number' || !Number.isSafeInteger(word_limit) || word_limit < 1) refuse('word_limit (a positive whole number)', row);
-  return { publish_time, draft_time, time_zone, word_limit };
+  return { publish_time: timeField(row, 'publish_time'), draft_time: timeField(row, 'draft_time'), time_zone: zoneField(row), word_limit: limitField(row) };
 }
 
 // The command edition-settings with flags (none: the row as it stands; --reset; --publish HH:MM and the others of the

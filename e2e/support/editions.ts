@@ -157,11 +157,6 @@ export async function openEditorDate(page: Page, date: string): Promise<Locator>
   return edition;
 }
 
-// The category names of the v1 design (design/ai-news-app/v1, Colours and contrast pairs), as the editor shows them.
-export const CATEGORY_NAMES: Record<string, string> = {
-  releases: 'Model and product releases',
-  research: 'Research',
-  policy: 'Regulation and policy',
-  business: 'Business and developer tools',
-  other: 'Other',
-};
+// The category names as the editor shows them: CATEGORY_NAMES of src/parameters.ts, the module of the app that imports
+// nothing, read here and never copied (priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values).
+export { CATEGORY_NAMES } from '../../src/parameters';

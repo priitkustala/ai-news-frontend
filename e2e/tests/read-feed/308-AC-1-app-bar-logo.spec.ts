@@ -1,13 +1,13 @@
 // AC-1 (scenario, @surface-app, project iphone): priitkustala/ai-news#308 (RLG-1), criterion 1 (C1).
 // Given a reader on the iPhone web app, signed in or not, on the Feed or Daily Debrief tab, when the app bar
 // shows, then the official logo shows in place of the word Radarnik, 28 CSS px high, the heading app-name
-// has the accessible name Radarnik, and the tagline app-tagline reads Your 30 second digest for every
-// important AI news as today. The seeded owner persona runs it on its page, and a visitor on a page of a
-// new context with an empty storage state, each on Feed and on Daily Debrief.
+// has the accessible name Radarnik, and the tagline app-tagline reads TAGLINE of src/parameters.ts as today.
+// The seeded owner persona runs it on its page, and a visitor on a page of a new context with an empty
+// storage state, each on Feed and on Daily Debrief. Changed by priitkustala/ai-news#304 (the added scope of
+// 2026-12-25 on no hardcoded values): the tagline is read from the one place the app reads it from.
 import type { Page } from '@playwright/test';
+import { TAGLINE } from '../../../src/parameters';
 import { test, expect } from '../../support/session';
-
-const TAGLINE = 'Your 30 second digest for every important AI news';
 
 // Then: the logo inside app-name, 28 CSS px high, the heading named Radarnik and the tagline's text.
 async function appBarShowsLogo(page: Page, where: string): Promise<void> {

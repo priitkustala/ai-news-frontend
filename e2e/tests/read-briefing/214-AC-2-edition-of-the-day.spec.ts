@@ -5,21 +5,14 @@
 // with its category on its metadata line.
 // Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values: yesterday is the date in
 // time_zone of the settings row, read after the seed (support/edition-settings.ts), and the page runs with the row.
+// The shown category names are CATEGORY_NAMES of src/parameters.ts, the one place the app reads them from (cfg round 2).
 import { test, expect } from '@playwright/test';
+import { CATEGORY_NAMES } from '../../../src/parameters';
 import { useEditionSettings, zoneDate } from '../../support/edition-settings';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-// The category names of the v1 design (design/ai-news-app/v1, Colours and contrast pairs).
-const CATEGORY_NAMES: Record<string, string> = {
-  releases: 'Model and product releases',
-  research: 'Research',
-  policy: 'Regulation and policy',
-  business: 'Business and developer tools',
-  other: 'Other',
-};
 
 // A date as the app shows it (shownDate of src/feed/format.ts): "5 Dec 2026".
 function shown(date: string): string {
