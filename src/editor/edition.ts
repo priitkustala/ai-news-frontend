@@ -10,10 +10,13 @@
 // The text fields of a story and every ticker line have the text tools above them (./tools.ts), and their closed texts
 // are drawn with their marks (src/marks.ts); the ticker starts with its lines, with no label (priitkustala/ai-news#304,
 // owner corrections OC-2 and OC-3, Decisions rows 2281 and 2284). The hours a state text names are PUBLISH_TIME and
-// DRAFT_TIME of src/settings.ts (priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values).
+// DRAFT_TIME of src/settings.ts (priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values); the
+// sentences of the daily job and the category names are DRAFT_JOB_TEXT, DRAFTED_DATE_TEXT and CATEGORY_NAMES of
+// src/parameters.ts.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
 import { markedNodes, styleMarks } from '../marks.js';
+import { CATEGORY_NAMES, DRAFT_JOB_TEXT, DRAFTED_DATE_TEXT } from '../parameters.js';
 import { approve, backToDraft, NOT_COMPLETED, ORDER_UNCONFIRMED, removeStory, reorder, saveStory, saveTicker, STORED_NOW, WRITE_UNREACHED, type Change, type EditorEdition, type EditorStory, type Failure, type StoryText } from './data.js';
 import { DRAFT_TIME, PUBLISH_TIME } from '../settings.js';
 import { dayState, shownHour, type DayState } from './days.js';
@@ -34,8 +37,8 @@ export interface EditionContext {
 // The state line of each state: the mockup texts (D-1) and the line that follows them, with the hours of the settings.
 const OUT = shownHour(PUBLISH_TIME);
 const STATE_TEXT: Record<DayState, [string, string]> = {
-  'No draft yet': ['No draft yet.', 'The daily job makes one attempt a day to draft the next date.'],
-  'No edition': ['No edition for this date.', 'Only the next date is drafted.'],
+  'No draft yet': ['No draft yet.', DRAFT_JOB_TEXT],
+  'No edition': ['No edition for this date.', DRAFTED_DATE_TEXT],
   Draft: ['Draft.', `Out at ${OUT} on its date once approved.`],
   'Not approved': ['Draft.', `Not approved: out at ${shownHour(DRAFT_TIME)} with its draft.`],
   Approved: [`Approved, out at ${OUT}.`, `Readers see it from ${OUT} on its date. You can take it back to draft until then.`],
@@ -43,18 +46,8 @@ const STATE_TEXT: Record<DayState, [string, string]> = {
 };
 
 // The empty texts of a date with no edition, as the item words them (D-1): the next date, and any other date.
-const NEXT_EMPTY = 'No draft yet. The daily job makes one attempt a day to draft the next date.';
-const OTHER_EMPTY = 'No edition for this date. Only the next date is drafted.';
-
-// The category names of the v1 design, as the Briefing tab shows them (src/briefing/index.ts); the editor keeps its
-// own copy so that it imports nothing of the reader screens. A category this list does not know shows its id.
-const CATEGORY_NAMES: Record<string, string> = {
-  releases: 'Model and product releases',
-  research: 'Research',
-  policy: 'Regulation and policy',
-  business: 'Business and developer tools',
-  other: 'Other',
-};
+const NEXT_EMPTY = `No draft yet. ${DRAFT_JOB_TEXT}`;
+const OTHER_EMPTY = `No edition for this date. ${DRAFTED_DATE_TEXT}`;
 
 const STATE_CLASS: Record<DayState, string> = {
   'No draft yet': 'editor-state-empty',

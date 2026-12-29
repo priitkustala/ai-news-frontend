@@ -3,7 +3,7 @@
 // (design/ai-news-app/v1). From the top: the note Today's edition is not out yet. when it applies (./note.ts), the
 // edition date (briefing-date, the app's date format), the ticker (the hint pair #1A1C21 on #EEF2FB, starting with its
 // first line, no label), the lead story, then the other stories in edition order, each with the category on the
-// metadata line, the title, the source and under the title the parts What happened, Why it matters and Your move in
+// metadata line (its shown name CATEGORY_NAMES of src/parameters.ts; a category that list does not know shows its id), the title, the source and under the title the parts What happened, Why it matters and Your move in
 // that order, each under its heading, a part with no text left out with its heading, beside the owned placeholder
 // slot the feed draws (priitkustala/ai-news#304, owner corrections OC-1 and OC-3, Decisions rows 2281 and 2284). The
 // ticker lines and the parts are drawn with their marks (src/marks.ts, OC-2: bold, italic, bullet list and link, a
@@ -17,22 +17,13 @@ import { CATEGORY_TEXT } from '../feed/index.js';
 import { shownDate } from '../feed/format.js';
 import { imageSlot } from '../feed/image.js';
 import { markedNodes, styleMarks } from '../marks.js';
+import { CATEGORY_NAMES } from '../parameters.js';
 import { ERROR, errorState, offlineBanner, retryButton, type Mode } from '../offline/index.js';
 import { announce } from '../status.js';
 import { briefingRead, type BriefingResult, type Edition, type EditionStory } from './data.js';
 import { NOT_OUT_YET, showsNote } from './note.js';
 
 export const OFFLINE_BRIEFING = "You're offline. Showing the saved edition.";
-
-// The category names of the v1 design; a category this list does not know yet shows its id, as the feed does
-// for a category missing from the categories view.
-const CATEGORY_NAMES: Record<string, string> = {
-  releases: 'Model and product releases',
-  research: 'Research',
-  policy: 'Regulation and policy',
-  business: 'Business and developer tools',
-  other: 'Other',
-};
 
 function note(): HTMLElement {
   return el('p', { class: 'mx-4 mt-3 rounded-xl bg-[#F4F5F7] px-3.5 py-3 text-sm text-[#1A1C21]', 'data-testid': 'briefing-note' }, NOT_OUT_YET);

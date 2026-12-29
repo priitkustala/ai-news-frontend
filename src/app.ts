@@ -28,6 +28,7 @@ import { feedScreen, type FeedRow } from './feed/index.js';
 import { installHint } from './install/index.js';
 import { markTab, showBookmarks, tabBar, type Tab } from './nav.js';
 import { clearOffline } from './offline/index.js';
+import { TAGLINE } from './parameters.js';
 import { pushControl } from './push/index.js';
 import { statusRegion } from './status.js';
 import { registerServiceWorker } from './sw-register.js';
@@ -67,7 +68,7 @@ function appBar(): HTMLElement {
     'header',
     { class: 'px-4 pt-3.5 pb-2' },
     el('h1', { class: 'text-[22px] font-bold leading-tight', 'data-testid': 'app-name' }, appTitle('Radarnik')),
-    el('p', { class: 'text-sm text-muted-foreground', 'data-testid': 'app-tagline' }, 'Your 30 second digest for every important AI news'),
+    el('p', { class: 'text-sm text-muted-foreground', 'data-testid': 'app-tagline' }, TAGLINE),
   );
 }
 
