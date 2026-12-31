@@ -132,8 +132,9 @@ test('S6 editionConfig refuses a word limit that is not a positive whole number 
 test('S7 the frontend-only parameters load without a window, are positive whole numbers, and src/settings.ts gives the same', async () => {
   await inFolder(async (folder) => {
     const names = ['MARKS_PLAIN_LIMIT', 'EDITOR_DAYS_AHEAD', 'EDITOR_DAYS_BEFORE'];
-    // The shown values of the module, tested by test/parameters.test.mjs (priitkustala/ai-news#304, cfg round 2).
-    const shown = ['CATEGORY_NAMES', 'DRAFTED_DATE_TEXT', 'DRAFT_JOB_TEXT', 'TAGLINE'];
+    // The shown values of the module, tested by test/parameters.test.mjs (priitkustala/ai-news#304, cfg round 2);
+    // LEAD_TITLE_SIZE, STORY_TITLE_SIZE and SOURCES_OFF_NOTE are tested by test/briefing-filter.test.mjs (priitkustala/ai-news#305).
+    const shown = ['CATEGORY_NAMES', 'DRAFTED_DATE_TEXT', 'DRAFT_JOB_TEXT', 'TAGLINE', 'LEAD_TITLE_SIZE', 'STORY_TITLE_SIZE', 'SOURCES_OFF_NOTE'];
     assert.equal(globalThis.window, undefined, 'no window while src/parameters.ts loads');
     const parameters = await import(pathToFileURL(join(folder, 'dist', 'parameters.js')).href);
     assert.deepEqual(Object.keys(parameters).sort(), [...names, ...shown].sort());
