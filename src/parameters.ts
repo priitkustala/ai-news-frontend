@@ -19,6 +19,13 @@ export const CATEGORY_NAMES: Readonly<Record<string, string>> = {
   business: 'Business and developer tools',
   other: 'Other',
 };
+// The title size of the first story shown on the Briefing tab, the lead place (priitkustala/ai-news#305), whole for the class scan.
+export const LEAD_TITLE_SIZE = 'text-[22px]';
+// The title size of every other story shown on the Briefing tab (priitkustala/ai-news#305), whole for the class scan.
+export const STORY_TITLE_SIZE = 'text-[17px]';
+// The note of DD-24 when the source of every story of the edition is switched off, for the count of sources off (#305).
+export const SOURCES_OFF_NOTE = (count: number): string =>
+  `Every story of this edition is from a source you switched off (${count} ${count === 1 ? 'source' : 'sources'} off). Use Sources on the Feed tab to switch them on again.`;
 // The line under the app name in the app bar (priitkustala/ai-news-frontend#86).
 export const TAGLINE = 'Your 30 second digest for every important AI news';
 // The date the daily job drafts, EDITOR_DAYS_AHEAD days after today, as the editor's sentences name it.
