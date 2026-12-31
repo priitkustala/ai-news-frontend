@@ -4,10 +4,29 @@
 // auth library confirms the same session again (the tab becomes visible: SIGNED_IN for the stored
 // session), then the same article view stays shown, and its back control returns to the same feed
 // at the same scroll position without a second read of the data interface.
+// priitkustala/ai-news#337 (via #305): the return is an animated scroll of about 200 to 300 ms, so the position is compared only once it is stable.
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../support/session';
 import { requireEnv, runMarker } from '../../support/env';
 import { seed } from '../../support/job';
 import { itemWithTitle } from '../../support/feed';
+
+// The equal readings of the position after the return before it is compared: two agree when the scroll has come to rest.
+const STABLE_READINGS = 2;
+// The time between those readings, below the 200 to 300 ms of the animated scroll, so a moving scroll reads two values.
+const STABLE_INTERVAL_MS = 100;
+
+// The scroll position once STABLE_READINGS readings STABLE_INTERVAL_MS apart are equal; NaN while they differ, so the poll reads again.
+async function stableScrollY(page: Page): Promise<number> {
+  return page.evaluate(async ({ readings, interval }) => {
+    const seen = [window.scrollY];
+    while (seen.length < readings) {
+      await new Promise((resolve) => setTimeout(resolve, interval));
+      seen.push(window.scrollY);
+    }
+    return seen.every((y) => y === seen[0]) ? seen[0] : Number.NaN;
+  }, { readings: STABLE_READINGS, interval: STABLE_INTERVAL_MS });
+}
 
 test(
   'AC-12: the article view and the feed behind it survive a same-session auth notification',
@@ -76,7 +95,7 @@ test(
     await expect(view).toHaveCount(0);
     await expect(title, 'the feed is shown again').toBeVisible();
     await expect
-      .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - known), { message: 'the feed returns at its known position' })
+      .poll(async () => Math.abs((await stableScrollY(page)) - known), { message: 'the feed returns at its known position' })
       .toBeLessThanOrEqual(3);
     expect(dataReads, 'no second read of the data interface for the return').toEqual([]);
   },
