@@ -24,6 +24,7 @@ Every `data-testid` the scenarios and the `support/` helpers of this repository 
 | `article-title` | Article title | `artboards/11-article-online.html`, `artboards/12-article-offline.html` |
 | `article-view` | Article view region | `artboards/11-article-online.html`, `artboards/12-article-offline.html` |
 | `bookmarks-list` | Bookmarks list | `artboards/13-bookmarks-list.html` |
+| `briefing-sources-note` | The note on the Briefing tab when the edition has stories and the source of every one is switched off: `SOURCES_OFF_NOTE` of `src/parameters.ts` for the count of switched-off sources of the kept choice, in the form of the note `briefing-note` (DD-24) | none (no artboard; priitkustala/ai-news#305) |
 | `briefing-story-heading` | One heading of a story on the Briefing tab, What happened, Why it matters or Your move, in that order; a part with no text has none (OC-1) | none (no artboard; priitkustala/ai-news#304, owner corrections of 2026-12-25, Decisions rows 2281 and 2284) |
 | `briefing-story-move` | The Your move text of a story on the Briefing tab, its marks drawn (OC-1, OC-2) | none (no artboard; priitkustala/ai-news#304, owner corrections of 2026-12-25, Decisions rows 2281 and 2284) |
 | `briefing-story-why` | The Why it matters text of a story on the Briefing tab, its marks drawn (OC-1, OC-2) | none (no artboard; priitkustala/ai-news#304, owner corrections of 2026-12-25, Decisions rows 2281 and 2284) |

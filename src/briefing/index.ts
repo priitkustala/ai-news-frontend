@@ -10,23 +10,30 @@
 // link in the accent #1F4FD1), every other character as typed. While the first read is open the panel holds the
 // loading ring and words (artboard 04). Each selection of the tab reads the edition again (./data.ts): a failure
 // draws the Offline banner or the Error state with Retry (artboard 05) above the kept edition. Every text is set as a
-// text node, never as markup (B-03).
+// text node, never as markup (B-03). The stories of a source the reader switched off in the Sources list of the Feed tab
+// are left out (priitkustala/ai-news#305, DDB-5; ./filter.ts): the first story shown takes the lead place, and an
+// edition with stories but none shown draws its date, its ticker and the note of the sources off (DD-24).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { el } from '../dom.js';
 import { CATEGORY_TEXT } from '../feed/index.js';
 import { shownDate } from '../feed/format.js';
 import { imageSlot } from '../feed/image.js';
 import { markedNodes, styleMarks } from '../marks.js';
-import { CATEGORY_NAMES } from '../parameters.js';
+import { CATEGORY_NAMES, LEAD_TITLE_SIZE, SOURCES_OFF_NOTE, STORY_TITLE_SIZE } from '../parameters.js';
 import { ERROR, errorState, offlineBanner, retryButton, type Mode } from '../offline/index.js';
 import { announce } from '../status.js';
 import { briefingRead, type BriefingResult, type Edition, type EditionStory } from './data.js';
+import { shownStories, sourcesOffCount } from './filter.js';
 import { NOT_OUT_YET, showsNote } from './note.js';
 
 export const OFFLINE_BRIEFING = "You're offline. Showing the saved edition.";
 
-function note(): HTMLElement {
-  return el('p', { class: 'mx-4 mt-3 rounded-xl bg-[#F4F5F7] px-3.5 py-3 text-sm text-[#1A1C21]', 'data-testid': 'briefing-note' }, NOT_OUT_YET);
+const NOTE_CLASS = 'mx-4 mt-3 rounded-xl bg-[#F4F5F7] px-3.5 py-3 text-sm text-[#1A1C21]';
+
+// A note of the Briefing tab: Today's edition is not out yet. (briefing-note) or the note of the sources off
+// (briefing-sources-note), in one form.
+function note(testid: string, text: string): HTMLElement {
+  return el('p', { class: NOTE_CLASS, 'data-testid': testid }, text);
 }
 
 function dateLine(date: string): HTMLElement {
@@ -65,8 +72,8 @@ function parts(item: EditionStory): HTMLElement[] {
 }
 
 // One story in the compact layout of the feed (artboard 01): the placeholder slot at the left, then the metadata
-// line (category, source), the title (the lead's at the screen title size) and the parts.
-function story(item: EditionStory, lead: boolean): HTMLElement {
+// line (category, source), the title at the size given and the parts.
+function story(item: EditionStory, titleSize: string): HTMLElement {
   const slot = imageSlot({ ...item, image_url: null, image_policy: null }, () => undefined);
   slot.classList.add('col-start-1', 'row-start-1', 'row-span-3');
   return el(
@@ -83,17 +90,29 @@ function story(item: EditionStory, lead: boolean): HTMLElement {
       ' · ',
       el('span', { 'data-testid': 'briefing-story-source' }, item.source_name),
     ),
-    el('h2', { class: `col-start-2 font-bold leading-[1.3] ${lead ? 'text-[22px]' : 'text-[17px]'}`, 'data-testid': 'briefing-story-title' }, item.title),
+    el('h2', { class: `col-start-2 font-bold leading-[1.3] ${titleSize}`, 'data-testid': 'briefing-story-title' }, item.title),
     ...parts(item),
     slot,
   );
 }
 
-// The note where it applies, then the edition: its date, the ticker and the stories in edition order.
+// The lead place: the first story shown at LEAD_TITLE_SIZE, the others after it in edition order at STORY_TITLE_SIZE.
+function storyNodes(stories: EditionStory[]): HTMLElement[] {
+  return stories.map((item, index) => story(item, index === 0 ? LEAD_TITLE_SIZE : STORY_TITLE_SIZE));
+}
+
+// The stories whose source is on; the note of the sources off when the edition has stories and none is shown.
+function shownNodes(stories: EditionStory[]): HTMLElement[] {
+  const shown = shownStories(stories);
+  if (shown.length === 0 && stories.length > 0) return [note('briefing-sources-note', SOURCES_OFF_NOTE(sourcesOffCount()))];
+  return storyNodes(shown);
+}
+
+// The note where it applies, then the edition: its date, the ticker and the stories shown in edition order.
 function editionNodes(edition: Edition | null, now: Date): HTMLElement[] {
-  const shown = showsNote(edition, now) ? [note()] : [];
+  const shown = showsNote(edition, now) ? [note('briefing-note', NOT_OUT_YET)] : [];
   if (!edition) return shown;
-  return [...shown, dateLine(edition.date), ticker(edition.ticker), ...edition.stories.map((item, index) => story(item, index === 0))];
+  return [...shown, dateLine(edition.date), ticker(edition.ticker), ...shownNodes(edition.stories)];
 }
 
 // The loading state (artboard 04): a static ring hidden from assistive technology, and the words (role status).
