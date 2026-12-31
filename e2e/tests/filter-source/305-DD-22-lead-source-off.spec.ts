@@ -72,7 +72,8 @@ function dataRequests(page: Page, dataUrl: string) {
     open.add(request);
     if (counting) seen.push(request.url());
   });
-  for (const done of ['requestfinished', 'requestfailed'] as const) page.on(done, (request) => open.delete(request));
+  page.on('requestfinished', (request) => open.delete(request));
+  page.on('requestfailed', (request) => open.delete(request));
   const settled = () => expect.poll(() => open.size, { message: 'no request to the data interface is open' }).toBe(0);
   return {
     async start() {
